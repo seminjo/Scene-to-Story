@@ -51,7 +51,7 @@ export function TopBar({
             onClick={onGoHome}
             className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 min-h-[44px] flex items-center"
           >
-            Scenario to Story!
+            Scene to Story!
           </button>
 
           <nav className="flex items-center gap-6 text-sm font-medium text-slate-600">

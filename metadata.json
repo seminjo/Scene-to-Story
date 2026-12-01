@@ -1,6 +1,6 @@
 {
-  "name": "Scenario to Story!",
-  "description": "Choose a scenario, write your own story, and revise it with AI feedback.",
+  "name": "Scene to Story!",
+  "description": "Start from a scene, write your own story, and improve it with AI feedback.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -864,7 +864,7 @@ async function createApp() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Scenario to Story! server running at http://0.0.0.0:${PORT}`);
+    console.log(`Scene to Story! server running at http://0.0.0.0:${PORT}`);
   });
 }
 

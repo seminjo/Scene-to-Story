@@ -28,7 +28,7 @@ export function RecordsView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs text-slate-500">
-            Scenario to Story! · {studentName || 'My Workspace'}
+            Scene to Story! · {studentName || 'My Workspace'}
           </p>
           <h1 className="font-display text-3xl font-bold text-slate-900">My Records</h1>
         </div>

@@ -38,7 +38,7 @@ export function TeacherView({
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Scenario to Story! · Teacher View · Read-only · Signed in as {teacherEmail}</span>
+            <span>Scene to Story! · Teacher View · Read-only · Signed in as {teacherEmail}</span>
           </div>
           <h1 className="font-display text-3xl font-bold text-slate-900">
             Student Learning Records
