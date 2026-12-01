@@ -7,16 +7,17 @@ interface TopBarProps {
   onGoHome: () => void;
   onGoRecords: () => void;
   onStartQuick?: () => void;
-  onJumpStep?: (step: 1 | 2 | 3 | 4 | 5) => void;
+  onJumpStep?: (step: 1 | 2 | 3 | 4 | 5 | 6) => void;
   maxReachedStep: number;
 }
 
-const STEP_LABELS: { step: 1 | 2 | 3 | 4 | 5; short: string; full: string }[] = [
+const STEP_LABELS: { step: 1 | 2 | 3 | 4 | 5 | 6; short: string; full: string }[] = [
   { step: 1, short: 'Plan', full: 'Plan' },
   { step: 2, short: 'Draft', full: 'Draft' },
   { step: 3, short: 'Feedback', full: 'AI Feedback' },
   { step: 4, short: 'Rewrite', full: 'Rewrite' },
-  { step: 5, short: 'Finish', full: 'Finish' },
+  { step: 5, short: 'Review', full: 'Final Review' },
+  { step: 6, short: 'Finish', full: 'Finish' },
 ];
 
 function getStepNumber(screen: AppScreen): number {
@@ -24,7 +25,8 @@ function getStepNumber(screen: AppScreen): number {
   if (screen === 'step2') return 2;
   if (screen === 'step3') return 3;
   if (screen === 'step4' || screen === 'checkAgain') return 4;
-  if (screen === 'step5') return 5;
+  if (screen === 'finalReview') return 5;
+  if (screen === 'step5') return 6;
   return 0;
 }
 
@@ -49,7 +51,7 @@ export function TopBar({
             onClick={onGoHome}
             className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 min-h-[44px] flex items-center"
           >
-            Scene to Story!
+            Scenario to Story!
           </button>
 
           <nav className="flex items-center gap-6 text-sm font-medium text-slate-600">
@@ -60,7 +62,7 @@ export function TopBar({
                 screen === 'start' ? 'text-slate-900 underline underline-offset-8 decoration-2 decoration-blue-600' : ''
               }`}
             >
-              Topics
+              Scenarios
             </button>
             <button
               type="button"

@@ -28,7 +28,7 @@ export function RecordsView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs text-slate-500">
-            Student Portfolio · {studentName || 'My Workspace'}
+            Scenario to Story! · {studentName || 'My Workspace'}
           </p>
           <h1 className="font-display text-3xl font-bold text-slate-900">My Records</h1>
         </div>
@@ -100,7 +100,7 @@ export function RecordsView({
 
                 {isOpen && (
                   <div className="px-5 pb-5 pt-2 border-t border-slate-100 space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                         <p className="text-xs font-bold text-slate-600">Before · First Draft</p>
                         <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
@@ -108,11 +108,21 @@ export function RecordsView({
                         </p>
                       </div>
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <p className="text-xs font-bold text-blue-700">After · Final Story</p>
+                        <p className="text-xs font-bold text-blue-700">My Revision</p>
                         <p className="text-sm text-slate-900 leading-relaxed whitespace-pre-wrap">
                           {rec.finalDraft}
                         </p>
                       </div>
+                      {rec.aiSuggestedFinalVersion && (
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                          <p className="text-xs font-bold text-slate-800">
+                            AI Suggested Final Version
+                          </p>
+                          <p className="text-sm text-slate-900 leading-relaxed whitespace-pre-wrap">
+                            {rec.aiSuggestedFinalVersion}
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     {Array.isArray(rec.feedbackPoints) && rec.feedbackPoints.length > 0 && (
@@ -127,6 +137,39 @@ export function RecordsView({
                             </li>
                           ))}
                         </ul>
+                      </div>
+                    )}
+
+                    {((Array.isArray(rec.fixedByStudent) && rec.fixedByStudent.length > 0) ||
+                      (Array.isArray(rec.remainingDifferences) &&
+                        rec.remainingDifferences.length > 0)) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600">
+                        {Array.isArray(rec.fixedByStudent) && rec.fixedByStudent.length > 0 && (
+                          <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-1">
+                            <p className="font-bold text-emerald-900">What I fixed by myself</p>
+                            <ul className="space-y-0.5 text-slate-800">
+                              {rec.fixedByStudent.map((item, i) => (
+                                <li key={i}>✓ {item}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {Array.isArray(rec.remainingDifferences) &&
+                          rec.remainingDifferences.length > 0 && (
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                              <p className="font-bold text-slate-700">Remaining Differences</p>
+                              <ul className="space-y-0.5 text-slate-600">
+                                {rec.remainingDifferences.map((diff, i) => (
+                                  <li key={i}>
+                                    <span className="font-semibold text-slate-800">
+                                      “{diff.phrase}”:
+                                    </span>{' '}
+                                    {diff.explanation}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
                       </div>
                     )}
 

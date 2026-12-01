@@ -29,6 +29,12 @@ interface IncomingFeedbackPoint {
   question?: string;
 }
 
+interface RemainingDifferencePayload {
+  phrase: string;
+  explanation: string;
+  koreanExplanation: string;
+}
+
 interface StoryRecordPayload {
   id: string;
   studentId: string;
@@ -41,6 +47,9 @@ interface StoryRecordPayload {
   feedbackPoints: SavedFeedbackPointPayload[];
   firstDraft: string;
   finalDraft: string;
+  aiSuggestedFinalVersion?: string;
+  fixedByStudent?: string[];
+  remainingDifferences?: RemainingDifferencePayload[];
   reflectionNote: string;
   aiHelpSummary: string;
   whyOpened: boolean;
@@ -542,6 +551,174 @@ async function createApp() {
     }
   });
 
+  app.post('/api/coach/final-review', async (req, res) => {
+    const { firstDraft, revisedDraft, topicTitle } = req.body ?? {};
+    if (typeof revisedDraft !== 'string' || !revisedDraft.trim()) {
+      res.status(400).json({ error: 'EMPTY_DRAFT', message: 'Revised story cannot be empty.' });
+      return;
+    }
+
+    if (containsPII(revisedDraft)) {
+      res.status(400).json({
+        error: 'PII_DETECTED',
+        message:
+          'Please do not write your real name, school, phone number, or address. Change those details before continuing.',
+      });
+      return;
+    }
+
+    const cleanFirst = typeof firstDraft === 'string' ? firstDraft.trim() : '';
+    const cleanRevised = revisedDraft.trim();
+    const cleanTitle = typeof topicTitle === 'string' ? topicTitle.slice(0, 120) : 'Story';
+
+    const buildLocalFinalReview = () => {
+      let suggested = cleanRevised.replace(/\s+([,.!?])/g, '$1').replace(/\bi\b/g, 'I');
+      if (suggested.length > 0) {
+        suggested = suggested.charAt(0).toUpperCase() + suggested.slice(1);
+        if (!/[.!?]$/.test(suggested)) {
+          suggested += '.';
+        }
+      }
+
+      const fixedByStudent: string[] = [];
+      if (cleanFirst && cleanFirst !== cleanRevised) {
+        const firstWords = cleanFirst.split(/\s+/);
+        const revisedWords = cleanRevised.split(/\s+/);
+        const len = Math.min(firstWords.length, revisedWords.length);
+        for (let idx = 0; idx < len && fixedByStudent.length < 4; idx++) {
+          const fw = firstWords[idx].replace(/[,.!?]/g, '');
+          const rw = revisedWords[idx].replace(/[,.!?]/g, '');
+          if (fw && rw && fw.toLowerCase() !== rw.toLowerCase()) {
+            fixedByStudent.push(`${fw} → ${rw}`);
+          }
+        }
+        if (fixedByStudent.length === 0) {
+          fixedByStudent.push('You updated your story in your own words.');
+        }
+      }
+
+      const remainingDifferences: RemainingDifferencePayload[] = [];
+      if (suggested !== cleanRevised) {
+        remainingDifferences.push({
+          phrase: suggested.slice(0, 60),
+          explanation: 'Check capital letters and punctuation at the end of sentences.',
+          koreanExplanation: '문장의 첫 글자 대문자와 마침표(.) 같은 문장 부호를 확인해 보세요.',
+        });
+      }
+
+      return {
+        suggestedFinalVersion: suggested,
+        fixedByStudent,
+        remainingDifferences,
+        usedFallback: true,
+      };
+    };
+
+    const ai = getGenAIClient();
+    if (!ai) {
+      res.json(buildLocalFinalReview());
+      return;
+    }
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: [
+          `Scenario: ${cleanTitle}`,
+          `Original first draft:\n${cleanFirst || cleanRevised}`,
+          `Student revised draft:\n${cleanRevised}`,
+        ].join('\n\n'),
+        config: {
+          systemInstruction: [
+            'You are Coach Pic helping Korean middle school 1st-year students (ages 13-14, CEFR A2) with Final AI Review.',
+            'Your job has 3 parts:',
+            '1. suggestedFinalVersion:',
+            '   - Create a clear, natural CEFR A2 version of the student revised draft.',
+            '   - PRESERVE the student exact original meaning, ideas, characters, and events.',
+            '   - Fix remaining issues in grammar, word forms, articles, prepositions, sentence structure, necessary simple A2 words, spelling, punctuation, and basic sentence connections.',
+            '   - STRICTLY DO NOT add new story events, extra details, or advanced (B2/C1) vocabulary.',
+            '   - If the student revised draft is already natural and accurate A2 English, keep it almost identical.',
+            '2. fixedByStudent:',
+            '   - Compare Original first draft vs Student revised draft.',
+            '   - List 0 to 5 positive, concrete changes the student successfully fixed by themselves.',
+            '   - Use concise arrow format when clear, such as "wait → waited", "give → gave", "I happy → I was happy".',
+            '   - Only mention improvements that truly happened between the two drafts.',
+            '3. remainingDifferences:',
+            '   - Compare Student revised draft vs suggestedFinalVersion.',
+            '   - For each remaining difference (up to 6 most helpful items), return:',
+            '     * phrase: short exact phrase from suggestedFinalVersion (e.g., "an umbrella", "went home").',
+            '     * explanation: 1 short, clear CEFR A2 English sentence explaining why (avoid hard grammar jargon; e.g., "You need \'an\' before a singular noun starting with a vowel sound." or "Use \'went\' because this happened in the past.").',
+            '     * koreanExplanation: 1 short, clear Korean sentence explaining why.',
+            'NEVER use negative words ("wrong", "bad", "poor", "failure"), scores, or labels like "Perfect Answer".',
+          ].join('\n'),
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              suggestedFinalVersion: { type: Type.STRING },
+              fixedByStudent: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              remainingDifferences: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    phrase: { type: Type.STRING },
+                    explanation: { type: Type.STRING },
+                    koreanExplanation: { type: Type.STRING },
+                  },
+                  required: ['phrase', 'explanation', 'koreanExplanation'],
+                },
+              },
+            },
+            required: ['suggestedFinalVersion', 'fixedByStudent', 'remainingDifferences'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const suggestedFinalVersion =
+        typeof parsed.suggestedFinalVersion === 'string' && parsed.suggestedFinalVersion.trim()
+          ? parsed.suggestedFinalVersion.trim()
+          : cleanRevised;
+      const fixedByStudent = Array.isArray(parsed.fixedByStudent)
+        ? parsed.fixedByStudent
+            .filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+            .slice(0, 6)
+        : [];
+      const remainingDifferences: RemainingDifferencePayload[] = Array.isArray(parsed.remainingDifferences)
+        ? parsed.remainingDifferences
+            .filter(
+              (item: unknown): item is RemainingDifferencePayload =>
+                Boolean(item) &&
+                typeof (item as RemainingDifferencePayload).phrase === 'string' &&
+                typeof (item as RemainingDifferencePayload).explanation === 'string'
+            )
+            .slice(0, 6)
+            .map((item: RemainingDifferencePayload) => ({
+              phrase: item.phrase.trim().slice(0, 120),
+              explanation: item.explanation.trim().slice(0, 260),
+              koreanExplanation:
+                typeof item.koreanExplanation === 'string'
+                  ? item.koreanExplanation.trim().slice(0, 260)
+                  : '',
+            }))
+        : [];
+
+      res.json({
+        suggestedFinalVersion,
+        fixedByStudent,
+        remainingDifferences,
+        usedFallback: false,
+      });
+    } catch (error) {
+      console.error('Gemini final-review error, using local fallback:', error);
+      res.json(buildLocalFinalReview());
+    }
+  });
+
   app.post('/api/teacher/verify', (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     if (!email || email !== TEACHER_EMAIL) {
@@ -611,6 +788,34 @@ async function createApp() {
         }))
       : [];
 
+    const safeFixedByStudent: string[] = Array.isArray(body.fixedByStudent)
+      ? body.fixedByStudent
+          .filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+          .slice(0, 8)
+          .map((item) => item.trim().slice(0, 120))
+      : [];
+
+    const safeRemainingDifferences: RemainingDifferencePayload[] = Array.isArray(
+      body.remainingDifferences
+    )
+      ? body.remainingDifferences
+          .filter(
+            (item: unknown): item is RemainingDifferencePayload =>
+              Boolean(item) &&
+              typeof (item as RemainingDifferencePayload).phrase === 'string' &&
+              typeof (item as RemainingDifferencePayload).explanation === 'string'
+          )
+          .slice(0, 8)
+          .map((item) => ({
+            phrase: item.phrase.trim().slice(0, 120),
+            explanation: item.explanation.trim().slice(0, 260),
+            koreanExplanation:
+              typeof item.koreanExplanation === 'string'
+                ? item.koreanExplanation.trim().slice(0, 260)
+                : '',
+          }))
+      : [];
+
     const record: StoryRecordPayload = {
       id: typeof body.id === 'string' && body.id ? body.id.slice(0, 64) : crypto.randomUUID(),
       studentId: body.studentId.trim().slice(0, 80),
@@ -626,6 +831,12 @@ async function createApp() {
       feedbackPoints: safeFeedbackPoints,
       firstDraft: body.firstDraft.slice(0, 4000),
       finalDraft: body.finalDraft.slice(0, 4000),
+      aiSuggestedFinalVersion:
+        typeof body.aiSuggestedFinalVersion === 'string'
+          ? body.aiSuggestedFinalVersion.slice(0, 4000)
+          : '',
+      fixedByStudent: safeFixedByStudent,
+      remainingDifferences: safeRemainingDifferences,
       reflectionNote: typeof body.reflectionNote === 'string' ? body.reflectionNote.slice(0, 1000) : '',
       aiHelpSummary: typeof body.aiHelpSummary === 'string' ? body.aiHelpSummary.slice(0, 240) : '',
       whyOpened: Boolean(body.whyOpened),
@@ -653,7 +864,7 @@ async function createApp() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Scene to Story! server running at http://0.0.0.0:${PORT}`);
+    console.log(`Scenario to Story! server running at http://0.0.0.0:${PORT}`);
   });
 }
 

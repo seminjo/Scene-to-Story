@@ -8,6 +8,7 @@ import { Step3Hint } from './components/Step3Hint';
 import { Step4Rewrite } from './components/Step4Rewrite';
 import { Step5Finish } from './components/Step5Finish';
 import { StepCheckAgain } from './components/StepCheckAgain';
+import { StepFinalReview } from './components/StepFinalReview';
 import { TeacherAuthModal } from './components/TeacherAuthModal';
 import { TeacherView } from './components/TeacherView';
 import { TopBar } from './components/TopBar';
@@ -16,6 +17,7 @@ import type {
   AppScreen,
   CheckAgainResult,
   CoachFeedback,
+  FinalReviewResult,
   StoryRecord,
   SupportLevel,
   WritingPlan,
@@ -92,6 +94,8 @@ export default function App() {
   const [isCheckingAgain, setIsCheckingAgain] = useState(false);
   const [checkAgainUsed, setCheckAgainUsed] = useState(false);
   const [checkAgainResult, setCheckAgainResult] = useState<CheckAgainResult | null>(null);
+  const [finalReview, setFinalReview] = useState<FinalReviewResult | null>(null);
+  const [isLoadingFinalReview, setIsLoadingFinalReview] = useState(false);
   const [maxReachedStep, setMaxReachedStep] = useState<number>(1);
 
   const [myRecords, setMyRecords] = useState<StoryRecord[]>([]);
@@ -168,6 +172,7 @@ export default function App() {
     setWhyOpened(false);
     setCheckAgainUsed(false);
     setCheckAgainResult(null);
+    setFinalReview(null);
     setHasSavedCurrent(false);
     setSaveError('');
     setMaxReachedStep(1);
@@ -283,11 +288,49 @@ export default function App() {
     }
   };
 
+  const requestFinalReview = async () => {
+    const privacy = checkPrivacy(revisedDraft);
+    if (privacy.hasPII) return;
+
+    setScreen('finalReview');
+    setMaxReachedStep((prev) => Math.max(prev, 5));
+    setIsLoadingFinalReview(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    try {
+      const res = await fetch('/api/coach/final-review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          firstDraft,
+          revisedDraft,
+          topicTitle: activeTopic.title,
+          feedbackPoints: feedback?.feedbackPoints ?? [],
+        }),
+      });
+      if (!res.ok) {
+        throw new Error('Final AI Review request failed');
+      }
+      const data: FinalReviewResult = await res.json();
+      setFinalReview(data);
+    } catch {
+      const changed = revisedDraft.trim() !== firstDraft.trim();
+      setFinalReview({
+        suggestedFinalVersion: revisedDraft.trim(),
+        fixedByStudent: changed ? ['You updated your story in your own words.'] : [],
+        remainingDifferences: [],
+        usedFallback: true,
+      });
+    } finally {
+      setIsLoadingFinalReview(false);
+    }
+  };
+
   const handleFinishWriting = () => {
     const privacy = checkPrivacy(revisedDraft);
     if (privacy.hasPII) return;
     setScreen('step5');
-    setMaxReachedStep(5);
+    setMaxReachedStep(6);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -327,6 +370,9 @@ export default function App() {
       })),
       firstDraft: firstDraft.trim(),
       finalDraft: revisedDraft.trim(),
+      aiSuggestedFinalVersion: finalReview?.suggestedFinalVersion ?? revisedDraft.trim(),
+      fixedByStudent: finalReview?.fixedByStudent ?? [],
+      remainingDifferences: finalReview?.remainingDifferences ?? [],
       reflectionNote: reflectionNote.trim(),
       aiHelpSummary,
       whyOpened,
@@ -368,6 +414,7 @@ export default function App() {
     setWhyOpened(false);
     setCheckAgainUsed(false);
     setCheckAgainResult(null);
+    setFinalReview(null);
     setHasSavedCurrent(false);
     setSaveError('');
     setMaxReachedStep(1);
@@ -392,13 +439,14 @@ export default function App() {
     }
   };
 
-  const handleJumpStep = (step: 1 | 2 | 3 | 4 | 5) => {
-    const map: Record<1 | 2 | 3 | 4 | 5, AppScreen> = {
+  const handleJumpStep = (step: 1 | 2 | 3 | 4 | 5 | 6) => {
+    const map: Record<1 | 2 | 3 | 4 | 5 | 6, AppScreen> = {
       1: 'step1',
       2: 'step2',
       3: 'step3',
       4: 'step4',
-      5: 'step5',
+      5: 'finalReview',
+      6: 'step5',
     };
     setScreen(map[step]);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -413,7 +461,11 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <TopBar
         screen={screen}
-        supportLevel={screen.startsWith('step') || screen === 'checkAgain' ? activeStoryLevel : supportLevel}
+        supportLevel={
+          screen.startsWith('step') || screen === 'checkAgain' || screen === 'finalReview'
+            ? activeStoryLevel
+            : supportLevel
+        }
         onGoHome={() => setScreen('start')}
         onGoRecords={() => {
           fetchMyRecords();
@@ -479,14 +531,17 @@ export default function App() {
           <Step4Rewrite
             firstDraft={firstDraft}
             revisedDraft={revisedDraft}
-            onChangeRevisedDraft={setRevisedDraft}
+            onChangeRevisedDraft={(val) => {
+              setRevisedDraft(val);
+              if (finalReview) setFinalReview(null);
+            }}
             feedback={feedback}
             koreanHelpEnabled={koreanHelpEnabled}
             onToggleKoreanHelp={() => setKoreanHelpEnabled((prev) => !prev)}
             isCheckingAgain={isCheckingAgain}
             onBackToFeedback={() => setScreen('step3')}
             onCheckAgain={handleCheckAgain}
-            onFinishWriting={handleFinishWriting}
+            onFinishWriting={requestFinalReview}
           />
         )}
 
@@ -500,11 +555,25 @@ export default function App() {
           />
         )}
 
+        {screen === 'finalReview' && (
+          <StepFinalReview
+            revisedDraft={revisedDraft}
+            review={finalReview}
+            isLoading={isLoadingFinalReview}
+            koreanHelpEnabled={koreanHelpEnabled}
+            onToggleKoreanHelp={() => setKoreanHelpEnabled((prev) => !prev)}
+            reflectionNote={reflectionNote}
+            onChangeReflectionNote={setReflectionNote}
+            onRetryReview={requestFinalReview}
+          />
+        )}
+
         {screen === 'step5' && (
           <Step5Finish
             topic={activeTopic}
             firstDraft={firstDraft}
             finalDraft={revisedDraft}
+            finalReview={finalReview}
             supportLevelUsed={activeStoryLevel}
             feedbackPoints={feedback?.feedbackPoints ?? []}
             whyOpened={whyOpened}
@@ -590,17 +659,27 @@ export default function App() {
       {screen === 'checkAgain' && (
         <BottomNav
           backLabel="Back: Edit Story"
-          nextLabel="Finish Writing"
+          nextLabel="Next: Final AI Review"
           onBack={() => setScreen('step4')}
+          onNext={requestFinalReview}
+        />
+      )}
+
+      {screen === 'finalReview' && (
+        <BottomNav
+          backLabel={checkAgainResult ? 'Back: Check Again' : 'Back: Rewrite'}
+          nextLabel="Next: Finish"
+          onBack={() => setScreen(checkAgainResult ? 'checkAgain' : 'step4')}
           onNext={handleFinishWriting}
+          nextDisabled={isLoadingFinalReview || !finalReview}
         />
       )}
 
       {screen === 'step5' && (
         <BottomNav
-          backLabel="Back: Rewrite"
+          backLabel="Back: Final AI Review"
           nextLabel="My Records"
-          onBack={() => setScreen('step4')}
+          onBack={() => setScreen('finalReview')}
           onNext={() => {
             fetchMyRecords();
             setScreen('records');

@@ -163,7 +163,7 @@ export function Step4Rewrite({
               className="min-h-[48px] px-5 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-xl flex items-center justify-center gap-2 transition-colors"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Finish Writing / 글쓰기 마치기</span>
+              <span>Final AI Review / 최종 비교</span>
             </button>
 
             <button

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { BookOpen, Check, Save, Sparkles } from 'lucide-react';
-import type { FeedbackPoint, SupportLevel, TopicScene } from '../types/story';
+import type { FeedbackPoint, FinalReviewResult, SupportLevel, TopicScene } from '../types/story';
 import { computeWordDiff } from '../utils/privacyCheck';
 
 interface Step5FinishProps {
   topic: TopicScene;
   firstDraft: string;
   finalDraft: string;
+  finalReview: FinalReviewResult | null;
   supportLevelUsed: SupportLevel;
   feedbackPoints: FeedbackPoint[];
   whyOpened: boolean;
@@ -25,6 +26,7 @@ export function Step5Finish({
   topic,
   firstDraft,
   finalDraft,
+  finalReview,
   supportLevelUsed,
   feedbackPoints,
   whyOpened,
@@ -40,31 +42,36 @@ export function Step5Finish({
 }: Step5FinishProps) {
   const [showSample, setShowSample] = useState(false);
   const { beforeTokens, afterTokens } = computeWordDiff(firstDraft, finalDraft);
+  const suggestedText = finalReview?.suggestedFinalVersion || finalDraft;
+  const { afterTokens: suggestedTokens } = computeWordDiff(finalDraft, suggestedText);
+
+  const fixedByStudent = finalReview?.fixedByStudent ?? [];
+  const remainingDifferences = finalReview?.remainingDifferences ?? [];
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       {/* Header Summary */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-          <span>Step 5 · Finish & Reflect</span>
+          <span>Step 6 · Finish & Reflect</span>
           <span className="font-mono tabular-nums">{topic.title}</span>
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
           Great job on your story!
         </h1>
         <p className="text-sm text-slate-600">
-          Compare your first draft and your revised story below, then write what you changed.
+          See your Before draft, My Revision, and the AI Suggested Final Version side by side.
         </p>
       </div>
 
-      {/* Before / After Comparison with Highlighted Changes */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Three Versions: Before / My Revision / AI Suggested Final Version */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2.5">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-700">Before</span>
-            <span className="text-slate-400">Removed words crossed</span>
+            <span className="text-slate-400">First draft</span>
           </div>
-          <p className="text-sm sm:text-base leading-relaxed text-slate-700">
+          <p className="text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">
             {beforeTokens.map((tok, idx) => (
               <span key={idx}>
                 {tok.kind === 'removed' ? (
@@ -79,10 +86,10 @@ export function Step5Finish({
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-blue-700">After</span>
-            <span className="text-slate-400">New or changed words highlighted</span>
+            <span className="font-bold text-blue-700">My Revision</span>
+            <span className="text-slate-400">Your changes</span>
           </div>
-          <p className="text-sm sm:text-base leading-relaxed text-slate-900">
+          <p className="text-sm leading-relaxed text-slate-900 whitespace-pre-wrap">
             {afterTokens.map((tok, idx) => (
               <span key={idx}>
                 {tok.kind === 'added' ? (
@@ -96,28 +103,82 @@ export function Step5Finish({
             ))}
           </p>
         </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-slate-900">AI Suggested Final Version</span>
+            <span className="text-slate-400">For comparison</span>
+          </div>
+          <p className="text-sm leading-relaxed text-slate-900 whitespace-pre-wrap">
+            {suggestedTokens.map((tok, idx) => (
+              <span key={idx}>
+                {tok.kind === 'added' ? (
+                  <ins className="bg-blue-50 text-blue-950 font-semibold px-1 rounded no-underline border-b border-blue-400">
+                    {tok.text}
+                  </ins>
+                ) : (
+                  <span>{tok.text}</span>
+                )}{' '}
+              </span>
+            ))}
+          </p>
+          <p className="text-[11px] text-slate-500 pt-1">
+            AI can make mistakes. Use this version to compare and learn.
+          </p>
+        </div>
       </div>
 
-      {/* My Feedback + Student Reflection */}
+      {/* Progress Summary + Student Reflection */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
           <h2 className="font-display text-lg font-bold text-slate-900 flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-blue-600" aria-hidden="true" />
-            <span>My Feedback</span>
+            <span>My Learning Summary</span>
           </h2>
 
           {feedbackPoints.length > 0 && (
-            <ul className="space-y-1.5 text-sm text-slate-800">
-              {feedbackPoints.map((pt) => (
-                <li
-                  key={pt.id}
-                  className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
-                >
-                  <span className="font-medium">{pt.summaryTag}</span>
-                  <span className="text-xs text-slate-500">{pt.category}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-slate-600">Original AI Feedback</p>
+              <ul className="space-y-1.5 text-sm text-slate-800">
+                {feedbackPoints.map((pt) => (
+                  <li
+                    key={pt.id}
+                    className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
+                  >
+                    <span className="font-medium">{pt.summaryTag}</span>
+                    <span className="text-xs text-slate-500">{pt.category}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {fixedByStudent.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-emerald-800">What I fixed by myself</p>
+              <ul className="space-y-1 text-xs text-slate-800">
+                {fixedByStudent.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {remainingDifferences.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-slate-700">Remaining differences checked</p>
+              <ul className="space-y-1 text-xs text-slate-600">
+                {remainingDifferences.map((diff, idx) => (
+                  <li key={idx}>
+                    <span className="font-semibold text-slate-800">“{diff.phrase}”:</span>{' '}
+                    {diff.explanation}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           <dl className="space-y-2 text-sm text-slate-700 pt-1">
@@ -150,16 +211,18 @@ export function Step5Finish({
               htmlFor="reflection-note"
               className="block font-display text-lg font-bold text-slate-900"
             >
-              What did you change in your writing?
+              What did you notice after comparing the two versions?
             </label>
-            <p className="text-xs text-slate-600 mt-0.5">글에서 어떤 부분을 고쳤나요?</p>
+            <p className="text-xs text-slate-600 mt-0.5">
+              두 문장을 비교하고 새롭게 알게 된 점은 무엇인가요?
+            </p>
           </div>
           <textarea
             id="reflection-note"
             value={reflectionNote}
             onChange={(e) => onChangeReflectionNote(e.target.value)}
-            rows={4}
-            placeholder="I changed the verbs to the past tense and fixed some sentences."
+            rows={5}
+            placeholder="I changed the verbs to the past tense and noticed I needed 'an' before 'umbrella'."
             className="w-full p-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400"
           />
         </div>

@@ -7,6 +7,7 @@ export type AppScreen =
   | 'step3'
   | 'step4'
   | 'checkAgain'
+  | 'finalReview'
   | 'step5'
   | 'records'
   | 'teacher';
@@ -71,6 +72,19 @@ export interface CheckAgainResult {
   nextLevel: SupportLevel;
 }
 
+export interface RemainingDifference {
+  phrase: string;
+  explanation: string;
+  koreanExplanation: string;
+}
+
+export interface FinalReviewResult {
+  suggestedFinalVersion: string;
+  fixedByStudent: string[];
+  remainingDifferences: RemainingDifference[];
+  usedFallback?: boolean;
+}
+
 export interface SavedFeedbackPointSummary {
   category: string;
   summaryTag: string;
@@ -91,6 +105,9 @@ export interface StoryRecord {
   feedbackPoints: SavedFeedbackPointSummary[];
   firstDraft: string;
   finalDraft: string;
+  aiSuggestedFinalVersion?: string;
+  fixedByStudent?: string[];
+  remainingDifferences?: RemainingDifference[];
   reflectionNote: string;
   aiHelpSummary: string;
   whyOpened: boolean;

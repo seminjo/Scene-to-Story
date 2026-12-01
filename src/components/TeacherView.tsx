@@ -38,7 +38,7 @@ export function TeacherView({
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Teacher View · Read-only · Signed in as {teacherEmail}</span>
+            <span>Scenario to Story! · Teacher View · Read-only · Signed in as {teacherEmail}</span>
           </div>
           <h1 className="font-display text-3xl font-bold text-slate-900">
             Student Learning Records
@@ -119,7 +119,7 @@ export function TeacherView({
                   <span className="text-xs text-slate-400 font-mono">Read-only</span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                     <p className="text-xs font-bold text-slate-600">Original Draft</p>
                     <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
@@ -127,11 +127,21 @@ export function TeacherView({
                     </p>
                   </div>
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <p className="text-xs font-bold text-blue-700">Final Revised Draft</p>
+                    <p className="text-xs font-bold text-blue-700">Student Revision</p>
                     <p className="text-sm text-slate-900 leading-relaxed whitespace-pre-wrap">
                       {rec.finalDraft}
                     </p>
                   </div>
+                  {rec.aiSuggestedFinalVersion && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                      <p className="text-xs font-bold text-slate-800">
+                        AI Suggested Final Version
+                      </p>
+                      <p className="text-sm text-slate-900 leading-relaxed whitespace-pre-wrap">
+                        {rec.aiSuggestedFinalVersion}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {Array.isArray(rec.feedbackPoints) && rec.feedbackPoints.length > 0 && (
@@ -147,6 +157,41 @@ export function TeacherView({
                         </li>
                       ))}
                     </ul>
+                  </div>
+                )}
+
+                {((Array.isArray(rec.fixedByStudent) && rec.fixedByStudent.length > 0) ||
+                  (Array.isArray(rec.remainingDifferences) &&
+                    rec.remainingDifferences.length > 0)) && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    {Array.isArray(rec.fixedByStudent) && rec.fixedByStudent.length > 0 && (
+                      <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-1">
+                        <p className="font-bold text-emerald-900">Fixed by Student</p>
+                        <ul className="space-y-0.5 text-slate-700">
+                          {rec.fixedByStudent.map((item, i) => (
+                            <li key={i}>✓ {item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {Array.isArray(rec.remainingDifferences) &&
+                      rec.remainingDifferences.length > 0 && (
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                          <p className="font-bold text-slate-700">
+                            Remaining Differences (Final AI Review)
+                          </p>
+                          <ul className="space-y-0.5 text-slate-600">
+                            {rec.remainingDifferences.map((diff, i) => (
+                              <li key={i}>
+                                <span className="font-semibold text-slate-800">
+                                  “{diff.phrase}”:
+                                </span>{' '}
+                                {diff.explanation}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                   </div>
                 )}
 

@@ -47,12 +47,16 @@ export function StartScreen({
               CEFR A2 Story Workshop · Middle School Grade 1 · Coach Pic
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-tight">
-              Turn a short scene into your own story.
+              Scenario to Story!
             </h1>
-            <p className="text-base text-slate-600 leading-relaxed max-w-xl">
-              Choose a scenario, plan your ideas, write a short story, and get 1–3 simple tips from
-              Coach Pic to fix your writing yourself.
-            </p>
+            <div className="space-y-1.5 max-w-xl">
+              <p className="text-base text-slate-700 font-medium leading-relaxed">
+                Choose a scenario, write your own story, and revise it with AI feedback.
+              </p>
+              <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                시나리오를 선택해 나만의 영어 이야기를 쓰고, AI 피드백을 바탕으로 직접 고쳐 쓰는 영어 쓰기 앱
+              </p>
+            </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
@@ -233,7 +237,7 @@ export function StartScreen({
 
       {/* Discreet Footer with Read-only Teacher Access */}
       <footer className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-        <p>Scene to Story! · Process-focused English writing studio · Never writes for the student</p>
+        <p>Scenario to Story! · Process-focused English writing studio · Never writes for the student</p>
         <button
           type="button"
           onClick={onOpenTeacherPrompt}
