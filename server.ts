@@ -153,53 +153,206 @@ function pickBestTargetSentence(draft: string, candidate: string, fallbackIndex 
   return sentences[Math.min(fallbackIndex, sentences.length - 1)] || sentences[0];
 }
 
+interface FallbackCandidate {
+  priority: number;
+  category: string;
+  summaryTag: string;
+  yourSentence: string;
+  thinkAbout: string;
+  question: string;
+  whyExplanation: string;
+  koreanHelp: {
+    thinkAbout: string;
+    question: string;
+    whyExplanation: string;
+  };
+}
+
+const ADJECTIVES_NEEDING_BE = [
+  'happy',
+  'sad',
+  'worried',
+  'nervous',
+  'surprised',
+  'excited',
+  'scared',
+  'afraid',
+  'angry',
+  'tired',
+  'hungry',
+  'cold',
+  'wet',
+  'late',
+  'kind',
+  'proud',
+  'sorry',
+  'alone',
+  'friendly',
+  'glad',
+  'shy',
+  'upset',
+];
+
+const BASE_VERBS_AFTER_SUBJECT = [
+  'wait',
+  'walk',
+  'give',
+  'go',
+  'see',
+  'come',
+  'run',
+  'find',
+  'help',
+  'thank',
+  'talk',
+  'smile',
+  'ask',
+  'share',
+  'say',
+  'feel',
+  'take',
+  'get',
+  'make',
+  'start',
+  'drop',
+  'cry',
+  'laugh',
+  'sit',
+  'stand',
+  'look',
+  'tell',
+  'try',
+  'decide',
+  'open',
+  'pick',
+  'give',
+  'bring',
+  'hold',
+];
+
 function buildFallbackFeedback(draft: string, topicTitle: string) {
   const sentences = splitSentences(draft);
-  const firstSentence = sentences[0] || draft.trim();
-  const secondSentence = sentences[1] || firstSentence;
+  const candidates: FallbackCandidate[] = [];
 
-  const feedbackPoints = [
-    {
-      id: 'fb-1',
-      category: 'Grammar',
-      summaryTag: 'Check past tense',
-      yourSentence: firstSentence,
-      thinkAbout: 'This story happened in the past. Check the verb in this sentence.',
-      question: 'This happened yesterday. What past form of the verb do you need?',
-      whyExplanation:
-        'We often change verbs when we talk about past events. This helps the reader know when the action happened.',
-      koreanHelp: {
-        thinkAbout: '이미 일어난 이야기이므로 동사의 과거형을 확인해 보세요.',
-        question: '어제 일어난 일이라면 동사를 어떤 과거 형태로 써야 할까요?',
-        whyExplanation:
-          '이미 지난 일을 말할 때 동사를 과거형으로 바꾸면 독자가 언제 일어난 일인지 쉽게 알 수 있어요.',
-      },
-    },
-  ];
+  const adjGroup = ADJECTIVES_NEEDING_BE.join('|');
+  const missingBeRegex = new RegExp(
+    `\\b(I|he|she|we|they|it|you)\\s+(?:very\\s+|so\\s+)?(${adjGroup})\\b`,
+    'i'
+  );
+  const nounAdjMissingBeRegex = new RegExp(
+    `\\b(?:a|the|my|this|that)\\s+[a-z]+\\s+(?:very\\s+|so\\s+)?(${adjGroup})\\b`,
+    'i'
+  );
+  const verbGroup = BASE_VERBS_AFTER_SUBJECT.join('|');
+  const baseVerbRegex = new RegExp(
+    `\\b(I|he|she|we|they|it|you|(?:a|the|my)\\s+(?:girl|boy|man|woman|student|friend|teacher|dog|cat))\\s+(${verbGroup})\\b`,
+    'i'
+  );
+  const missingArticleRegex = /\b(?:have|has|had|saw|see|found|find|lost|held|hold|need|needed|want|wanted|carry|carried)\s+(umbrella|wallet|bus stop|bag|book|pen|cat|dog|phone|key)\b/i;
 
-  if (sentences.length >= 2 && secondSentence !== firstSentence) {
-    feedbackPoints.push({
-      id: 'fb-2',
-      category: 'Sentence Connection',
-      summaryTag: 'Connect story order',
-      yourSentence: secondSentence,
-      thinkAbout: 'Check how this sentence connects to the event before it.',
-      question: 'Can you add a word like "then", "next", or "because" here?',
-      whyExplanation:
-        'Connecting words show the order of events. They make your story easy to read.',
-      koreanHelp: {
-        thinkAbout: '앞 문장과 이 문장이 자연스럽게 이어지는지 확인해 보세요.',
-        question: '"then", "next", "because" 같은 연결어를 넣어 볼 수 있을까요?',
+  for (const sentence of sentences) {
+    // 1. Check base verb in past narrative (ignore if sentence has did/didn't/don't/will/can/could/would/to + verb)
+    const verbMatch = sentence.match(baseVerbRegex);
+    if (verbMatch) {
+      const subject = verbMatch[1];
+      const verb = verbMatch[2].toLowerCase();
+      const lowerSent = sentence.toLowerCase();
+      const hasModalOrDo = new RegExp(
+        `\\b(?:did|didn't|did not|don't|do not|doesn't|can|can't|could|will|won't|would|to)\\s+${verb}\\b`,
+        'i'
+      ).test(lowerSent);
+
+      if (!hasModalOrDo) {
+        const subjectIsFirst = /^i$/i.test(subject.trim());
+        candidates.push({
+          priority: 1,
+          category: 'Grammar',
+          summaryTag: 'Check past tense',
+          yourSentence: sentence,
+          thinkAbout: subjectIsFirst
+            ? 'This story happened in the past. Check the verb.'
+            : 'This action also happened in the past. Check the verb.',
+          question: `What is the past form of '${verb}'?`,
+          whyExplanation:
+            'We change action verbs to the past form when we tell a story that already happened.',
+          koreanHelp: {
+            thinkAbout: '이 이야기는 이미 일어난 일이에요. 문장의 동사를 확인해 보세요.',
+            question: `'${verb}'의 과거형은 무엇인가요?`,
+            whyExplanation:
+              '이미 지난 일을 말할 때는 동사를 과거형으로 써야 독자가 시간을 정확히 알 수 있어요.',
+          },
+        });
+        continue;
+      }
+    }
+
+    // 2. Check missing be verb before adjective
+    const beMatch = sentence.match(missingBeRegex) || sentence.match(nounAdjMissingBeRegex);
+    if (beMatch) {
+      const subjectWord = beMatch[1] && /^(i|he|she|we|they|it|you)$/i.test(beMatch[1]) ? beMatch[1] : '';
+      const adj = (beMatch[2] || beMatch[1] || 'happy').toLowerCase();
+      const capAdj = adj.charAt(0).toUpperCase() + adj.slice(1);
+      candidates.push({
+        priority: 1,
+        category: 'Grammar',
+        summaryTag: 'Add a be verb',
+        yourSentence: sentence,
+        thinkAbout: `'${capAdj}' is an adjective. This sentence needs a be verb.`,
+        question: subjectWord
+          ? `The story happened in the past. What be verb can you use with '${
+              /^i$/i.test(subjectWord) ? 'I' : subjectWord.toLowerCase()
+            }'?`
+          : 'The story happened in the past. What be verb do you need before this adjective?',
         whyExplanation:
-          '연결어를 쓰면 사건의 순서나 이유가 잘 드러나서 이야기를 읽기 쉬워져요.',
-      },
-    });
+          'In English, we use a be verb before an adjective to make a complete sentence.',
+        koreanHelp: {
+          thinkAbout: `'${adj}'는 형용사예요. 형용사 앞에는 알맞은 be동사가 필요해요.`,
+          question: '과거의 기분이나 상태를 말할 때 어떤 be동사를 쓸 수 있을까요?',
+          whyExplanation:
+            '영어에서는 형용사만으로는 문장이 완성되지 않아서 앞에 be동사를 꼭 써야 해요.',
+        },
+      });
+      continue;
+    }
+
+    // 3. Check missing article before singular countable noun
+    const articleMatch = sentence.match(missingArticleRegex);
+    if (articleMatch) {
+      const noun = articleMatch[1].toLowerCase();
+      candidates.push({
+        priority: 1,
+        category: 'Grammar',
+        summaryTag: 'Check article (a / an)',
+        yourSentence: sentence,
+        thinkAbout: `'${noun}' is one countable thing. Check if a small word like 'a' or 'an' is missing before it.`,
+        question: `What word do you need before '${noun}' when you talk about one item?`,
+        whyExplanation:
+          'Singular nouns like umbrella or wallet usually need a small word such as a, an, or the before them.',
+        koreanHelp: {
+          thinkAbout: `'${noun}'처럼 셀 수 있는 단수 명사 앞에는 'a', 'an', 'the' 같은 말이 필요해요.`,
+          question: `'${noun}' 앞에 어떤 작은 단어를 붙이면 좋을까요?`,
+          whyExplanation:
+            '하나의 사물을 말할 때 명사 앞에 관사(a, an, the)를 넣어야 문장이 자연스러워져요.',
+        },
+      });
+    }
   }
+
+  const finalPoints = candidates.slice(0, 3).map((item, idx) => ({
+    id: `fb-${idx + 1}`,
+    category: item.category,
+    summaryTag: item.summaryTag,
+    yourSentence: item.yourSentence,
+    thinkAbout: item.thinkAbout,
+    question: item.question,
+    whyExplanation: item.whyExplanation,
+    koreanHelp: item.koreanHelp,
+  }));
 
   return {
     goodPoint: `You showed the main event in "${topicTitle}" clearly.`,
-    goodPointKorean: `"${topicTitle}" 이야기의 중심 사건을 분명하게 잘 표현했어요.`,
-    feedbackPoints,
+    goodPointKorean: `"${topicTitle}" 이야기의 중심 내용을 분명하게 잘 표현했어요.`,
+    feedbackPoints: finalPoints,
     isUncertain: false,
     usedFallback: true,
   };
@@ -251,39 +404,59 @@ async function createApp() {
 
     try {
       const systemInstruction = [
-        'You are Coach Pic, a warm English writing coach for Korean middle school 1st-year students (ages 13-14, CEFR A2).',
-        'LANGUAGE LEVEL RULES (CEFR A2):',
-        '- Use short, clear sentences, common everyday vocabulary, and simple grammar explanations.',
-        '- Avoid difficult grammar jargon, long paragraphs, or abstract words.',
-        '- Example style: "This story happened in the past. Check the verb in this sentence."',
+        'You are Coach Pic, a supportive English teacher for Korean middle school 1st-year students (ages 13-14, CEFR A2).',
         '',
-        'FEEDBACK STRUCTURE & PRIORITY RULES:',
-        '1. Read the whole student draft first.',
-        '2. Give ONE specific positive comment in goodPoint (what the student actually did well).',
-        '3. Select ONLY the 1 to 3 most important points to improve (maximum 3 points).',
-        '   - If there is only 1 important issue, return 1 point. If 2, return 2. Never force 3.',
-        '   - Do NOT list every small error.',
-        '4. Choose feedback points in this strict priority order (never show this priority list to the student):',
-        '   1) Meaning / clarity',
-        '   2) Story order',
-        '   3) Missing information',
-        '   4) Sentence connection',
-        '   5) Grammar',
-        '   6) Vocabulary',
-        '   7) Spelling / punctuation',
-        '5. For each feedback point:',
-        '   - category: short friendly label (e.g., "Meaning", "Story Order", "Missing Info", "Connection", "Grammar", "Sentence Form", "Vocabulary", "Spelling").',
-        '   - summaryTag: 2-4 words for summary list (e.g., "Check past tense", "Check sentence form", "Add story order").',
-        '   - yourSentence: copy verbatim the exact sentence or phrase from the student draft.',
-        '   - thinkAbout: 1-2 short A2 sentences explaining what to check without giving the answer.',
-        '   - question: 1 simple A2 guiding question.',
-        '   - whyExplanation: 1-2 short A2 sentences explaining why this issue matters, without adding a new problem or giving the corrected sentence.',
-        '   - koreanHelp: short simple Korean explanations for thinkAbout, question, and whyExplanation. Explain the hint concept—NEVER write the corrected English word/sentence in Korean Help (e.g., never say "waited로 바꾸세요").',
-        '6. STRICTLY FORBIDDEN:',
-        '   - NEVER rewrite the student paragraph.',
-        '   - NEVER show the corrected sentence anywhere in English or Korean.',
-        '   - NEVER use negative words ("wrong", "bad", "poor", "failure") or numerical scores.',
-        '7. If unsure about anything, start with "I think..." and suggest checking a dictionary or textbook, setting isUncertain to true.',
+        'CRITICAL STEP 1 — CHECK SENTENCE ACCURACY FIRST:',
+        '- Examine EVERY sentence in the student draft one by one in "sentenceChecks".',
+        '- Decide whether each sentence ACTUALLY contains a real error.',
+        '- NEVER give corrective feedback on a sentence that is already grammatically correct and clear.',
+        '- Example: "It was a rainy day." is 100% grammatically correct. Mark hasRealError = false and DO NOT create any feedback card for it.',
+        '- Never invent an error just to fill a feedback card. You do NOT need to return 3 cards if fewer real problems exist.',
+        '',
+        'CRITICAL STEP 2 — STRICT FEEDBACK PRIORITY FOR CEFR A2:',
+        'Use this exact priority order (assign priorityTier 1 to 7 on each feedback point):',
+        '  1 (priorityTier = 1): Basic grammar errors (verb tense, be verbs, subject-verb agreement, missing articles, basic prepositions, basic sentence structure)',
+        '  2 (priorityTier = 2): Meaning / clarity problems',
+        '  3 (priorityTier = 3): Missing information',
+        '  4 (priorityTier = 4): Sentence connection / connectors',
+        '  5 (priorityTier = 5): Vocabulary improvement',
+        '  6 (priorityTier = 6): Spelling / punctuation',
+        '  7 (priorityTier = 7): Optional style improvement',
+        '',
+        'CRITICAL STEP 3 — GRAMMAR-FIRST CARD SELECTION RULES (MAX 3 CARDS):',
+        '- First identify all real errors.',
+        '- If there are 3 or more basic grammar errors (priorityTier = 1): ALL 3 feedback cards MUST focus on basic grammar errors. Do NOT give any connector, detail, or style feedback!',
+        '- If there are 2 basic grammar errors: give those 2 first, then optionally 1 meaningful writing-related suggestion ONLY if truly needed.',
+        '- If there is 1 basic grammar error: give that first, then other real issues ONLY if truly needed.',
+        '- If there are 0 basic grammar errors: only then give feedback on clarity, story order, connection, vocabulary, or spelling if genuinely helpful. If the entire draft is already accurate and clear, return an empty feedbackPoints array [].',
+        '',
+        'CRITICAL STEP 4 — SELF-VERIFICATION GATE BEFORE INCLUDING ANY CARD:',
+        'For every candidate feedback card, check internally:',
+        '  1) Is this part actually incorrect or an important problem in the student\'s actual sentence? (Set isRealError = true ONLY if yes.)',
+        '  2) Is the explanation accurate and matched to the student\'s intended meaning?',
+        '  3) Is there a higher-priority basic grammar error in the draft that I skipped? Never replace a real grammar error with a connector or style suggestion.',
+        '',
+        'REFERENCE EXAMPLE:',
+        'If draft is: "It was a rainy day. I wait for the bus. A girl give me an umbrella. I happy because she was kind."',
+        '- "It was a rainy day." -> hasRealError = false (correct, no feedback).',
+        '- Card 1: yourSentence="I wait for the bus.", thinkAbout="This story happened in the past. Check the verb.", question="What is the past form of \'wait\'?" (NEVER say "waited")',
+        '- Card 2: yourSentence="A girl give me an umbrella.", thinkAbout="This action also happened in the past. Check the verb.", question="What is the past form of \'give\'?" (NEVER say "gave")',
+        '- Card 3: yourSentence="I happy because she was kind.", thinkAbout="\'Happy\' is an adjective. This sentence needs a be verb.", question="The story happened in the past. What be verb can you use with \'I\'?" (NEVER say "was")',
+        '- NO connector feedback ("Add a connector", "Use \'then\'") while these basic grammar errors exist.',
+        '',
+        'CEFR A2 LANGUAGE & ANTI-CHEAT RULES:',
+        '- Use short, simple sentences and everyday vocabulary. Good: "This story happened in the past. Check the verb." Avoid jargon like "temporal consistency".',
+        '- Give ONE specific positive comment in goodPoint based on what actually appears in the draft.',
+        '- For each card:',
+        '  * category: friendly label ("Grammar", "Sentence Form", "Meaning", "Missing Info", "Sentence Connection", "Vocabulary", "Spelling").',
+        '  * summaryTag: 2-4 simple words (e.g., "Check past tense", "Add a be verb", "Check article").',
+        '  * yourSentence: copy verbatim the exact sentence from the student draft.',
+        '  * thinkAbout: 1-2 short A2 sentences explaining what to check without giving the answer.',
+        '  * question: 1 simple A2 guiding question.',
+        '  * whyExplanation: 1-2 short A2 sentences explaining why this matters, without adding a new issue or giving the corrected sentence.',
+        '  * koreanHelp: short simple Korean explanations for thinkAbout, question, and whyExplanation. NEVER write the corrected English word or sentence in Korean Help (e.g., never write "waited", "gave", or "was" as the answer).',
+        '- STRICTLY FORBIDDEN: NEVER show the corrected sentence anywhere in English or Korean, NEVER use negative words ("wrong", "bad", "poor", "failure"), and NEVER give scores.',
+        '- If unsure, start with "I think..." and set isUncertain to true.',
       ].join('\n');
 
       const prompt = [
@@ -310,13 +483,28 @@ async function createApp() {
                 type: Type.STRING,
                 description: 'Simple Korean explanation of the good point.',
               },
+              sentenceChecks: {
+                type: Type.ARRAY,
+                description: 'Accuracy check of every sentence in the draft.',
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    sentence: { type: Type.STRING },
+                    hasRealError: { type: Type.BOOLEAN },
+                    priorityTier: { type: Type.INTEGER },
+                  },
+                  required: ['sentence', 'hasRealError', 'priorityTier'],
+                },
+              },
               feedbackPoints: {
                 type: Type.ARRAY,
-                description: 'Between 1 and 3 most important feedback points.',
+                description: '0 to 3 verified feedback points ordered strictly by CEFR A2 priority.',
                 items: {
                   type: Type.OBJECT,
                   properties: {
                     id: { type: Type.STRING },
+                    priorityTier: { type: Type.INTEGER },
+                    isRealError: { type: Type.BOOLEAN },
                     category: { type: Type.STRING },
                     summaryTag: { type: Type.STRING },
                     yourSentence: { type: Type.STRING },
@@ -335,6 +523,8 @@ async function createApp() {
                   },
                   required: [
                     'id',
+                    'priorityTier',
+                    'isRealError',
                     'category',
                     'summaryTag',
                     'yourSentence',
@@ -349,44 +539,91 @@ async function createApp() {
                 type: Type.BOOLEAN,
               },
             },
-            required: ['goodPoint', 'goodPointKorean', 'feedbackPoints', 'isUncertain'],
+            required: [
+              'goodPoint',
+              'goodPointKorean',
+              'sentenceChecks',
+              'feedbackPoints',
+              'isUncertain',
+            ],
           },
         },
       });
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
-      const rawPoints: IncomingFeedbackPoint[] = Array.isArray(parsed.feedbackPoints)
-        ? parsed.feedbackPoints.slice(0, 3)
-        : [];
+      const sentenceChecks: { sentence?: string; hasRealError?: boolean; priorityTier?: number }[] =
+        Array.isArray(parsed.sentenceChecks) ? parsed.sentenceChecks : [];
 
-      if (rawPoints.length === 0) {
-        res.json({ feedback: buildFallbackFeedback(draft, cleanTitle) });
-        return;
+      const accurateSentenceSet = new Set(
+        sentenceChecks
+          .filter((sc) => sc && sc.hasRealError === false && typeof sc.sentence === 'string')
+          .map((sc) => sc.sentence!.trim().toLowerCase())
+      );
+
+      interface RawFeedbackPoint extends IncomingFeedbackPoint {
+        priorityTier?: number;
+        isRealError?: boolean;
+        koreanHelp?: { thinkAbout?: string; question?: string; whyExplanation?: string };
+        whyExplanation?: string;
       }
 
-      const normalizedPoints = rawPoints.map((pt, idx) => {
-        const rawPt = pt as IncomingFeedbackPoint & {
-          koreanHelp?: { thinkAbout?: string; question?: string; whyExplanation?: string };
-          whyExplanation?: string;
-        };
-        const matchedSentence = pickBestTargetSentence(draft, rawPt.yourSentence || '', idx);
+      const rawPoints: RawFeedbackPoint[] = Array.isArray(parsed.feedbackPoints)
+        ? parsed.feedbackPoints
+        : [];
+
+      // Filter out any unverified/non-error points or points targeting sentences verified as accurate
+      const verifiedPoints = rawPoints
+        .filter((pt) => {
+          if (!pt || pt.isRealError === false) return false;
+          const matchedSentence = pickBestTargetSentence(draft, pt.yourSentence || '', 0);
+          if (accurateSentenceSet.has(matchedSentence.trim().toLowerCase())) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          const tierA = typeof a.priorityTier === 'number' ? a.priorityTier : 7;
+          const tierB = typeof b.priorityTier === 'number' ? b.priorityTier : 7;
+          return tierA - tierB;
+        });
+
+      const grammarPoints = verifiedPoints.filter((pt) => pt.priorityTier === 1);
+      let selectedPoints: RawFeedbackPoint[];
+      if (grammarPoints.length >= 3) {
+        selectedPoints = grammarPoints.slice(0, 3);
+      } else if (grammarPoints.length === 2) {
+        const nonGrammar = verifiedPoints.filter(
+          (pt) => pt.priorityTier !== 1 && (pt.priorityTier ?? 7) <= 6
+        );
+        selectedPoints = [...grammarPoints, ...nonGrammar.slice(0, 1)];
+      } else if (grammarPoints.length === 1) {
+        const nonGrammar = verifiedPoints.filter(
+          (pt) => pt.priorityTier !== 1 && (pt.priorityTier ?? 7) <= 6
+        );
+        selectedPoints = [...grammarPoints, ...nonGrammar.slice(0, 2)];
+      } else {
+        selectedPoints = verifiedPoints.slice(0, 3);
+      }
+
+      const normalizedPoints = selectedPoints.map((pt, idx) => {
+        const matchedSentence = pickBestTargetSentence(draft, pt.yourSentence || '', idx);
         return {
-          id: rawPt.id || `fb-${idx + 1}`,
-          category: rawPt.category || 'Writing Tip',
-          summaryTag: rawPt.summaryTag || 'Check this sentence',
+          id: pt.id || `fb-${idx + 1}`,
+          category: pt.category || (pt.priorityTier === 1 ? 'Grammar' : 'Writing Tip'),
+          summaryTag: pt.summaryTag || 'Check this sentence',
           yourSentence: matchedSentence,
-          thinkAbout: rawPt.thinkAbout || 'Read this sentence carefully and check the words.',
-          question: rawPt.question || 'How can you make this sentence clearer?',
+          thinkAbout: pt.thinkAbout || 'Read this sentence carefully and check the words.',
+          question: pt.question || 'How can you make this sentence clearer?',
           whyExplanation:
-            rawPt.whyExplanation ||
+            pt.whyExplanation ||
             'Fixing this part helps the reader understand your story clearly.',
           koreanHelp: {
             thinkAbout:
-              rawPt.koreanHelp?.thinkAbout || '이 문장의 표현과 순서를 천천히 확인해 보세요.',
+              pt.koreanHelp?.thinkAbout || '이 문장의 표현과 문법을 천천히 확인해 보세요.',
             question:
-              rawPt.koreanHelp?.question || '이야기의 흐름에 맞게 이 문장을 어떻게 고칠 수 있을까요?',
+              pt.koreanHelp?.question || '이야기의 시간에 맞게 이 문장을 어떻게 고칠 수 있을까요?',
             whyExplanation:
-              rawPt.koreanHelp?.whyExplanation ||
+              pt.koreanHelp?.whyExplanation ||
               '이 부분을 고치면 읽는 사람이 이야기를 훨씬 쉽게 이해할 수 있어요.',
           },
         };

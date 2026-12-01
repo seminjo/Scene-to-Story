@@ -216,18 +216,7 @@ export default function App() {
         setRevisedDraft(firstDraft);
       }
     } catch {
-      const sentences = firstDraft
-        .split(/(?<=[.!?])\s+|\n+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const fallbackPts = activeTopic.fallbackFeedback.feedbackPoints.map((pt, idx) => ({
-        ...pt,
-        yourSentence: sentences[Math.min(idx, Math.max(0, sentences.length - 1))] || firstDraft.trim(),
-      }));
-      setFeedback({
-        ...activeTopic.fallbackFeedback,
-        feedbackPoints: fallbackPts,
-      });
+      setFeedback(null);
       setWhyOpened(false);
       setCheckAgainUsed(false);
       setCheckAgainResult(null);

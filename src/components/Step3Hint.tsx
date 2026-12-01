@@ -175,8 +175,21 @@ export function Step3Hint({
           </div>
         </div>
 
-        {/* Up to 3 Feedback Cards */}
-        {feedback.feedbackPoints.map((pt, index) => {
+        {/* Up to 3 Feedback Cards (or clean confirmation when 0 real errors exist) */}
+        {feedback.feedbackPoints.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
+            <h2 className="text-sm font-bold text-slate-900">No major errors found</h2>
+            <p className="text-sm text-slate-700 leading-relaxed">
+              Your sentences are clear and accurate. You can still read your story again in Rewrite, or move to Final AI Review to double-check small details.
+            </p>
+            {koreanHelpEnabled && (
+              <p className="text-xs text-slate-600 pt-1 border-t border-slate-100">
+                모든 문장이 자연스럽고 정확해요. 다시 쓰기에서 글을 한 번 더 읽어 보거나 최종 확인으로 넘어갈 수 있어요.
+              </p>
+            )}
+          </div>
+        ) : (
+          feedback.feedbackPoints.map((pt, index) => {
           const isWhyOpen = Boolean(openWhyIds[pt.id]);
           return (
             <article
@@ -242,7 +255,7 @@ export function Step3Hint({
               </div>
             </article>
           );
-        })}
+        }))}
 
         {/* Mandatory AI Notice */}
         <p className="text-xs text-slate-500 px-1">
