@@ -17,6 +17,7 @@ import type {
   AppScreen,
   CheckAgainResult,
   CoachFeedback,
+  FeedbackPoint,
   FinalReviewResult,
   StoryRecord,
   SupportLevel,
@@ -24,19 +25,12 @@ import type {
 } from './types/story';
 import { checkPrivacy } from './utils/privacyCheck';
 
-const STORAGE_KEY = 'scene_to_story_workspace_v2';
 const STUDENT_ID_KEY = 'scene_to_story_student_id_v1';
-
-interface SavedWorkspace {
-  studentName: string;
-  selectedTopicId: string;
-  supportLevel: SupportLevel;
-  koreanHelpEnabled: boolean;
-  plan: WritingPlan;
-  firstDraft: string;
-  revisedDraft: string;
-  reflectionNote: string;
-}
+const LEGACY_TEMP_STORAGE_KEYS = [
+  'scene_to_story_workspace_v2',
+  'scene_to_story_workspace_v1',
+  'scenario_to_story_workspace_v2',
+];
 
 const EMPTY_PLAN: WritingPlan = {
   who: '',
@@ -59,37 +53,122 @@ function getOrCreateStudentId(): string {
   }
 }
 
-function loadWorkspace(): Partial<SavedWorkspace> {
+function clearObsoleteTemporaryStorage(): void {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    for (const key of LEGACY_TEMP_STORAGE_KEYS) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    }
   } catch {
-    return {};
+    // Ignore storage access errors gracefully
   }
 }
 
+function normalizeClientFeedback(raw: unknown): CoachFeedback | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<CoachFeedback> & {
+    feedbackPoints?: unknown[];
+    feedback?: unknown[];
+  };
+  const rawPoints = Array.isArray(obj.feedbackPoints)
+    ? obj.feedbackPoints
+    : Array.isArray(obj.feedback)
+    ? obj.feedback
+    : [];
+
+  const points: FeedbackPoint[] = rawPoints.slice(0, 3).map((item, idx) => {
+    const pt = (item && typeof item === 'object' ? item : {}) as Partial<FeedbackPoint> & {
+      studentSentence?: string;
+      koreanExplanation?: string;
+      koreanQuestion?: string;
+      koreanWhy?: string;
+    };
+    const kh =
+      pt.koreanHelp && typeof pt.koreanHelp === 'object' ? pt.koreanHelp : undefined;
+
+    return {
+      id: typeof pt.id === 'string' && pt.id.trim() ? pt.id : `fb-${idx + 1}`,
+      category:
+        typeof pt.category === 'string' && pt.category.trim()
+          ? pt.category.trim()
+          : 'Writing Tip',
+      summaryTag:
+        typeof pt.summaryTag === 'string' && pt.summaryTag.trim()
+          ? pt.summaryTag.trim()
+          : 'Check this sentence',
+      yourSentence:
+        typeof pt.yourSentence === 'string'
+          ? pt.yourSentence
+          : typeof pt.studentSentence === 'string'
+          ? pt.studentSentence
+          : '',
+      thinkAbout:
+        typeof pt.thinkAbout === 'string' && pt.thinkAbout.trim()
+          ? pt.thinkAbout
+          : 'Read this sentence carefully and check the words.',
+      question:
+        typeof pt.question === 'string' && pt.question.trim()
+          ? pt.question
+          : 'How can you make this sentence clearer?',
+      whyExplanation:
+        typeof pt.whyExplanation === 'string' ? pt.whyExplanation.trim() : '',
+      koreanHelp: {
+        thinkAbout:
+          typeof kh?.thinkAbout === 'string'
+            ? kh.thinkAbout.trim()
+            : typeof pt.koreanExplanation === 'string'
+            ? pt.koreanExplanation.trim()
+            : '',
+        question:
+          typeof kh?.question === 'string'
+            ? kh.question.trim()
+            : typeof pt.koreanQuestion === 'string'
+            ? pt.koreanQuestion.trim()
+            : '',
+        whyExplanation:
+          typeof kh?.whyExplanation === 'string'
+            ? kh.whyExplanation.trim()
+            : typeof pt.koreanWhy === 'string'
+            ? pt.koreanWhy.trim()
+            : '',
+      },
+    };
+  });
+
+  return {
+    goodPoint:
+      typeof obj.goodPoint === 'string' && obj.goodPoint.trim()
+        ? obj.goodPoint
+        : 'You shared clear events and feelings in your story.',
+    goodPointKorean:
+      typeof obj.goodPointKorean === 'string' ? obj.goodPointKorean.trim() : '',
+    feedbackPoints: points,
+    isUncertain: Boolean(obj.isUncertain),
+    usedFallback: Boolean(obj.usedFallback),
+  };
+}
+
 export default function App() {
-  const initial = useMemo(() => loadWorkspace(), []);
   const [studentId] = useState<string>(() => getOrCreateStudentId());
 
   const [screen, setScreen] = useState<AppScreen>('start');
-  const [studentName, setStudentName] = useState<string>(initial.studentName ?? 'StoryWriter');
-  const [selectedTopicId, setSelectedTopicId] = useState<string>(
-    initial.selectedTopicId ?? TOPIC_SCENES[0].id
-  );
-  const [supportLevel, setSupportLevel] = useState<SupportLevel>(initial.supportLevel ?? 2);
-  const [activeStoryLevel, setActiveStoryLevel] = useState<SupportLevel>(initial.supportLevel ?? 2);
+  const [writingSessionKey, setWritingSessionKey] = useState<number>(0);
 
-  const [plan, setPlan] = useState<WritingPlan>({ ...EMPTY_PLAN, ...(initial.plan ?? {}) });
-  const [firstDraft, setFirstDraft] = useState<string>(initial.firstDraft ?? '');
-  const [revisedDraft, setRevisedDraft] = useState<string>(initial.revisedDraft ?? '');
-  const [reflectionNote, setReflectionNote] = useState<string>(initial.reflectionNote ?? '');
+  // Fresh blank temporary writing-session state (never pre-populated from prior sessions)
+  const [studentName, setStudentName] = useState<string>('');
+  const [selectedTopicId, setSelectedTopicId] = useState<string>('');
+  const [supportLevel, setSupportLevel] = useState<SupportLevel>(2);
+  const [activeStoryLevel, setActiveStoryLevel] = useState<SupportLevel>(2);
+
+  const [plan, setPlan] = useState<WritingPlan>({ ...EMPTY_PLAN });
+  const [firstDraft, setFirstDraft] = useState<string>('');
+  const [revisedDraft, setRevisedDraft] = useState<string>('');
+  const [reflectionNote, setReflectionNote] = useState<string>('');
 
   const [feedback, setFeedback] = useState<CoachFeedback | null>(null);
+  const [hintError, setHintError] = useState<string>('');
   const [whyOpened, setWhyOpened] = useState(false);
-  const [koreanHelpEnabled, setKoreanHelpEnabled] = useState<boolean>(
-    initial.koreanHelpEnabled ?? false
-  );
+  const [koreanHelpEnabled, setKoreanHelpEnabled] = useState<boolean>(false);
   const [isLoadingHint, setIsLoadingHint] = useState(false);
   const [isCheckingAgain, setIsCheckingAgain] = useState(false);
   const [checkAgainUsed, setCheckAgainUsed] = useState(false);
@@ -115,32 +194,10 @@ export default function App() {
     [selectedTopicId]
   );
 
+  // One-time cleanup of legacy temporary draft keys without touching saved records
   useEffect(() => {
-    try {
-      const payload: SavedWorkspace = {
-        studentName,
-        selectedTopicId,
-        supportLevel,
-        koreanHelpEnabled,
-        plan,
-        firstDraft,
-        revisedDraft,
-        reflectionNote,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage quota issues gracefully
-    }
-  }, [
-    studentName,
-    selectedTopicId,
-    supportLevel,
-    koreanHelpEnabled,
-    plan,
-    firstDraft,
-    revisedDraft,
-    reflectionNote,
-  ]);
+    clearObsoleteTemporaryStorage();
+  }, []);
 
   const fetchMyRecords = useCallback(async () => {
     setIsLoadingRecords(true);
@@ -161,69 +218,136 @@ export default function App() {
     fetchMyRecords();
   }, [fetchMyRecords]);
 
-  const handleSelectTopic = (topicId: string) => {
-    if (topicId === selectedTopicId) return;
-    setSelectedTopicId(topicId);
-    setPlan(EMPTY_PLAN);
+  // Central reset function for starting any new writing task cleanly
+  const resetCurrentWritingSession = useCallback((nextTopicId = '') => {
+    clearObsoleteTemporaryStorage();
+    setSelectedTopicId(nextTopicId);
+    setPlan({ ...EMPTY_PLAN });
     setFirstDraft('');
     setRevisedDraft('');
     setReflectionNote('');
     setFeedback(null);
+    setHintError('');
     setWhyOpened(false);
+    setKoreanHelpEnabled(false);
+    setIsLoadingHint(false);
+    setIsCheckingAgain(false);
     setCheckAgainUsed(false);
     setCheckAgainResult(null);
     setFinalReview(null);
+    setIsLoadingFinalReview(false);
+    setIsSavingRecord(false);
     setHasSavedCurrent(false);
     setSaveError('');
     setMaxReachedStep(1);
+    setWritingSessionKey((prev) => prev + 1);
+  }, []);
+
+  const handleSelectTopic = (topicId: string) => {
+    resetCurrentWritingSession(topicId);
   };
 
   const handleStartWriting = () => {
-    setActiveStoryLevel(supportLevel);
+    if (!selectedTopicId) {
+      setScreen('start');
+      document.getElementById('scenario-grid')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    const chosenId = selectedTopicId;
+    const chosenLevel = supportLevel;
+    resetCurrentWritingSession(chosenId);
+    setActiveStoryLevel(chosenLevel);
     setScreen('step1');
-    setMaxReachedStep((prev) => Math.max(prev, 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartNewWriting = () => {
+    resetCurrentWritingSession('');
+    setSupportLevel(2);
+    setActiveStoryLevel(2);
+    setScreen('start');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const requestCoachFeedback = async () => {
+    if (isLoadingHint) return;
     const privacy = checkPrivacy(firstDraft);
     if (privacy.hasPII) return;
 
     setScreen('step3');
     setMaxReachedStep((prev) => Math.max(prev, 3));
     setIsLoadingHint(true);
+    setHintError('');
+    setFeedback(null);
+    setWhyOpened(false);
+    setCheckAgainUsed(false);
+    setCheckAgainResult(null);
+    setFinalReview(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 60_000);
+
     try {
-      const res = await fetch('/api/coach/hint', {
+      const res = await fetch('/api/coach-feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           draft: firstDraft,
+          level: 'A2',
           topicTitle: activeTopic.title,
           supportLevel: activeStoryLevel,
         }),
       });
-      if (!res.ok) {
-        throw new Error('Feedback request failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        console.error('[CoachPic Debug]', {
+          status: res.status,
+          errorType: data?.errorType || 'UNKNOWN',
+          message: data?.message || 'Request failed',
+        });
+        setFeedback(null);
+        setHintError(
+          typeof data?.userMessage === 'string' && data.userMessage
+            ? data.userMessage
+            : 'Coach Pic could not load feedback right now. Your writing is safe.'
+        );
+        if (!revisedDraft.trim()) {
+          setRevisedDraft(firstDraft);
+        }
+        return;
       }
-      const data = await res.json();
-      setFeedback(data.feedback);
-      setWhyOpened(false);
-      setCheckAgainUsed(false);
-      setCheckAgainResult(null);
+
+      const normalized = normalizeClientFeedback(data?.feedback ?? data);
+      if (!normalized) {
+        console.error('[CoachPic Debug] Invalid response payload:', data);
+        setFeedback(null);
+        setHintError('Coach Pic could not load feedback right now. Your writing is safe.');
+        if (!revisedDraft.trim()) {
+          setRevisedDraft(firstDraft);
+        }
+        return;
+      }
+
+      setFeedback(normalized);
+      setHintError('');
       if (!revisedDraft.trim()) {
         setRevisedDraft(firstDraft);
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        console.error('[CoachPic Debug] Request timed out after 60s');
+      } else {
+        console.error('[CoachPic Debug] Network/unexpected error:', err);
+      }
       setFeedback(null);
-      setWhyOpened(false);
-      setCheckAgainUsed(false);
-      setCheckAgainResult(null);
+      setHintError('Coach Pic could not load feedback right now. Your writing is safe.');
       if (!revisedDraft.trim()) {
         setRevisedDraft(firstDraft);
       }
     } finally {
+      window.clearTimeout(timeoutId);
       setIsLoadingHint(false);
     }
   };
@@ -257,9 +381,7 @@ export default function App() {
           .filter((pt) => pt.yourSentence && revisedDraft.includes(pt.yourSentence))
           .map((pt) => pt.id) ?? [];
       setCheckAgainResult({
-        improved: changed
-          ? ['You updated your story in your own words.']
-          : [],
+        improved: changed ? ['You updated your story in your own words.'] : [],
         remainingPointIds: remainingIds,
         encouragement: changed
           ? 'Nice changes! Look below to see what you improved.'
@@ -391,24 +513,10 @@ export default function App() {
 
   const handleStartNextStory = () => {
     const nextLevel = checkAgainResult?.nextLevel ?? supportLevel;
+    resetCurrentWritingSession('');
     setSupportLevel(nextLevel);
-    const currentIdx = TOPIC_SCENES.findIndex((t) => t.id === selectedTopicId);
-    const nextTopic = TOPIC_SCENES[(currentIdx + 1) % TOPIC_SCENES.length];
-    setSelectedTopicId(nextTopic.id);
-    setPlan(EMPTY_PLAN);
-    setFirstDraft('');
-    setRevisedDraft('');
-    setReflectionNote('');
-    setFeedback(null);
-    setWhyOpened(false);
-    setCheckAgainUsed(false);
-    setCheckAgainResult(null);
-    setFinalReview(null);
-    setHasSavedCurrent(false);
-    setSaveError('');
-    setMaxReachedStep(1);
     setActiveStoryLevel(nextLevel);
-    setScreen('step1');
+    setScreen('start');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -429,6 +537,10 @@ export default function App() {
   };
 
   const handleJumpStep = (step: 1 | 2 | 3 | 4 | 5 | 6) => {
+    if (step === 3 && !feedback && !isLoadingHint && firstDraft.trim()) {
+      requestCoachFeedback();
+      return;
+    }
     const map: Record<1 | 2 | 3 | 4 | 5 | 6, AppScreen> = {
       1: 'step1',
       2: 'step2',
@@ -460,7 +572,7 @@ export default function App() {
           fetchMyRecords();
           setScreen('records');
         }}
-        onStartQuick={handleStartWriting}
+        onStartQuick={screen === 'records' ? handleStartNewWriting : handleStartWriting}
         onJumpStep={handleJumpStep}
         maxReachedStep={maxReachedStep}
       />
@@ -486,11 +598,17 @@ export default function App() {
         )}
 
         {screen === 'step1' && (
-          <Step1Plan topic={activeTopic} plan={plan} onChangePlan={setPlan} />
+          <Step1Plan
+            key={`step1-${writingSessionKey}`}
+            topic={activeTopic}
+            plan={plan}
+            onChangePlan={setPlan}
+          />
         )}
 
         {screen === 'step2' && (
           <Step2Draft
+            key={`step2-${writingSessionKey}`}
             topic={activeTopic}
             plan={plan}
             supportLevel={activeStoryLevel}
@@ -500,15 +618,20 @@ export default function App() {
               if (feedback) {
                 setFeedback(null);
               }
+              if (hintError) {
+                setHintError('');
+              }
             }}
           />
         )}
 
         {screen === 'step3' && (
           <Step3Hint
+            key={`step3-${writingSessionKey}-${feedback ? 'loaded' : 'empty'}`}
             draft={firstDraft}
             feedback={feedback}
             isLoading={isLoadingHint}
+            errorMessage={hintError}
             koreanHelpEnabled={koreanHelpEnabled}
             onToggleKoreanHelp={() => setKoreanHelpEnabled((prev) => !prev)}
             onOpenWhy={() => setWhyOpened(true)}
@@ -518,6 +641,7 @@ export default function App() {
 
         {screen === 'step4' && (
           <Step4Rewrite
+            key={`step4-${writingSessionKey}`}
             firstDraft={firstDraft}
             revisedDraft={revisedDraft}
             onChangeRevisedDraft={(val) => {
@@ -536,6 +660,7 @@ export default function App() {
 
         {screen === 'checkAgain' && (
           <StepCheckAgain
+            key={`checkAgain-${writingSessionKey}`}
             feedback={feedback}
             checkResult={checkAgainResult}
             koreanHelpEnabled={koreanHelpEnabled}
@@ -546,6 +671,7 @@ export default function App() {
 
         {screen === 'finalReview' && (
           <StepFinalReview
+            key={`finalReview-${writingSessionKey}`}
             revisedDraft={revisedDraft}
             review={finalReview}
             isLoading={isLoadingFinalReview}
@@ -559,6 +685,7 @@ export default function App() {
 
         {screen === 'step5' && (
           <Step5Finish
+            key={`step5-${writingSessionKey}`}
             topic={activeTopic}
             firstDraft={firstDraft}
             finalDraft={revisedDraft}
@@ -583,7 +710,7 @@ export default function App() {
             records={myRecords}
             studentName={studentName}
             isLoading={isLoadingRecords}
-            onStartNew={handleStartWriting}
+            onStartNew={handleStartNewWriting}
           />
         )}
 
@@ -618,6 +745,7 @@ export default function App() {
           nextLabel="Next: AI Feedback"
           onBack={() => setScreen('step1')}
           onNext={() => {
+            if (isLoadingHint) return;
             if (feedback && revisedDraft) {
               setScreen('step3');
             } else {
@@ -625,6 +753,7 @@ export default function App() {
             }
           }}
           nextDisabled={!firstDraft.trim() || step2HasPII}
+          isBusy={isLoadingHint}
         />
       )}
 

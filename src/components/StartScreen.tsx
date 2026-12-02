@@ -35,7 +35,15 @@ export function StartScreen({
   recordCount,
   onOpenRecords,
 }: StartScreenProps) {
-  const activeTopic = topics.find((t) => t.id === selectedTopicId) || topics[0];
+  const activeTopic = topics.find((t) => t.id === selectedTopicId) ?? null;
+
+  const handlePrimaryStartClick = () => {
+    if (!activeTopic) {
+      document.getElementById('scenario-grid')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    onStartWriting();
+  };
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-10">
@@ -111,10 +119,12 @@ export function StartScreen({
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <button
               type="button"
-              onClick={onStartWriting}
+              onClick={handlePrimaryStartClick}
               className="min-h-[48px] px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
-              <span>Start Writing: {activeTopic.title}</span>
+              <span>
+                {activeTopic ? `Start Writing: ${activeTopic.title}` : 'Choose a Scene Below'}
+              </span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
 
@@ -131,40 +141,62 @@ export function StartScreen({
         </div>
 
         {/* Selected Scene Featured Card */}
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Selected Scenario · Scenario {activeTopic.scenarioNumber}</span>
-              <span className="font-mono tabular-nums">CEFR A2 · 5–7 sentences</span>
+        {activeTopic ? (
+          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>Selected Scenario · Scenario {activeTopic.scenarioNumber}</span>
+                <span className="font-mono tabular-nums">CEFR A2 · 5–7 sentences</span>
+              </div>
+              <SceneImage
+                src={activeTopic.imageUrl}
+                alt={activeTopic.imageAlt}
+                title={activeTopic.title}
+              />
             </div>
-            <SceneImage
-              src={activeTopic.imageUrl}
-              alt={activeTopic.imageAlt}
-              title={activeTopic.title}
-            />
+            <div className="space-y-2.5">
+              <h2 className="font-display text-xl font-bold text-slate-900">{activeTopic.title}</h2>
+              <dl className="space-y-1 text-xs text-slate-600 leading-relaxed">
+                <div>
+                  <dt className="inline font-semibold text-slate-800">Beginning: </dt>
+                  <dd className="inline">{activeTopic.beginning}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-slate-800">Problem: </dt>
+                  <dd className="inline">{activeTopic.problem}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-slate-800">Ending idea: </dt>
+                  <dd className="inline">{activeTopic.endingIdea}</dd>
+                </div>
+              </dl>
+            </div>
           </div>
-          <div className="space-y-2.5">
-            <h2 className="font-display text-xl font-bold text-slate-900">{activeTopic.title}</h2>
-            <dl className="space-y-1 text-xs text-slate-600 leading-relaxed">
-              <div>
-                <dt className="inline font-semibold text-slate-800">Beginning: </dt>
-                <dd className="inline">{activeTopic.beginning}</dd>
-              </div>
-              <div>
-                <dt className="inline font-semibold text-slate-800">Problem: </dt>
-                <dd className="inline">{activeTopic.problem}</dd>
-              </div>
-              <div>
-                <dt className="inline font-semibold text-slate-800">Ending idea: </dt>
-                <dd className="inline">{activeTopic.endingIdea}</dd>
-              </div>
-            </dl>
+        ) : (
+          <div className="lg:col-span-6 bg-white border border-dashed border-slate-300 rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-3">
+            <p className="text-xs font-mono tabular-nums text-slate-500">
+              New Writing Session · Blank Start
+            </p>
+            <h2 className="font-display text-2xl font-bold text-slate-900">
+              Choose a scene to begin
+            </h2>
+            <p className="text-sm text-slate-600 max-w-md leading-relaxed">
+              Select one of the three scenes below to see the picture prompt, plan your ideas, and
+              start a brand-new story.
+            </p>
+            <button
+              type="button"
+              onClick={handlePrimaryStartClick}
+              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors"
+            >
+              See the 3 Scenes ↓
+            </button>
           </div>
-        </div>
+        )}
       </section>
 
       {/* Scenario Selector Grid (3 Open-Ended Scenarios) */}
-      <section className="space-y-4 pt-4 border-t border-slate-200">
+      <section id="scenario-grid" className="space-y-4 pt-4 border-t border-slate-200">
         <div className="flex items-baseline justify-between gap-4">
           <div>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
@@ -181,7 +213,7 @@ export function StartScreen({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {topics.map((topic) => {
-            const isSelected = topic.id === activeTopic.id;
+            const isSelected = activeTopic ? topic.id === activeTopic.id : false;
             return (
               <button
                 key={topic.id}

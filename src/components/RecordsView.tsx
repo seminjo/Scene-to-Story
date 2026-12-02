@@ -39,7 +39,7 @@ export function RecordsView({
           className="min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl flex items-center gap-2 transition-colors"
         >
           <PenLine className="w-4 h-4" aria-hidden="true" />
-          <span>Write a Story</span>
+          <span>New Writing</span>
         </button>
       </div>
 

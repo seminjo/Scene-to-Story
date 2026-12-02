@@ -6,6 +6,7 @@ interface Step3HintProps {
   draft: string;
   feedback: CoachFeedback | null;
   isLoading: boolean;
+  errorMessage?: string;
   koreanHelpEnabled: boolean;
   onToggleKoreanHelp: () => void;
   onOpenWhy: () => void;
@@ -16,7 +17,7 @@ function renderHighlightedDraft(draft: string, points: FeedbackPoint[]) {
   const ranges: { start: number; end: number; num: number }[] = [];
 
   points.forEach((pt, idx) => {
-    const target = pt.yourSentence.trim();
+    const target = (pt?.yourSentence || '').trim();
     if (!target) return;
     const start = draft.indexOf(target);
     if (start === -1) return;
@@ -62,6 +63,7 @@ export function Step3Hint({
   draft,
   feedback,
   isLoading,
+  errorMessage,
   koreanHelpEnabled,
   onToggleKoreanHelp,
   onOpenWhy,
@@ -88,7 +90,7 @@ export function Step3Hint({
             Coach Pic is reading your story...
           </h1>
           <p className="text-sm text-slate-600">
-            Looking for 1–3 helpful points to share with you.
+            Checking your sentences and looking for 1–3 helpful points.
           </p>
         </div>
       </div>
@@ -100,7 +102,7 @@ export function Step3Hint({
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
         <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
           <p className="text-sm text-slate-700">
-            Coach Pic could not load feedback right now. Your writing is safe.
+            {errorMessage || 'Coach Pic could not load feedback right now. Your writing is safe.'}
           </p>
           <button
             type="button"
@@ -114,6 +116,8 @@ export function Step3Hint({
     );
   }
 
+  const points = Array.isArray(feedback.feedbackPoints) ? feedback.feedbackPoints : [];
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left: Full Draft with Highlighted Sentences */}
@@ -121,13 +125,12 @@ export function Step3Hint({
         <div className="flex items-center justify-between text-xs text-slate-500">
           <span>Your First Draft</span>
           <span className="font-mono tabular-nums">
-            {feedback.feedbackPoints.length}{' '}
-            {feedback.feedbackPoints.length === 1 ? 'point' : 'points'}
+            {points.length} {points.length === 1 ? 'point' : 'points'}
           </span>
         </div>
 
         <p className="text-base leading-relaxed text-slate-800 whitespace-pre-wrap">
-          {renderHighlightedDraft(draft, feedback.feedbackPoints)}
+          {renderHighlightedDraft(draft, points)}
         </p>
 
         <p className="text-xs text-slate-500 pt-2 border-t border-slate-100">
@@ -142,8 +145,7 @@ export function Step3Hint({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-slate-500">
-                Step 3 · AI Feedback ({feedback.feedbackPoints.length}{' '}
-                {feedback.feedbackPoints.length === 1 ? 'tip' : 'tips'})
+                Step 3 · AI Feedback ({points.length} {points.length === 1 ? 'tip' : 'tips'})
               </p>
               <h1 className="font-display text-2xl font-bold text-slate-900">Coach Pic</h1>
             </div>
@@ -166,8 +168,10 @@ export function Step3Hint({
           {/* Good Point */}
           <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
             <h2 className="text-xs font-bold text-emerald-800">Good Point</h2>
-            <p className="text-sm sm:text-base text-slate-900 font-medium">{feedback.goodPoint}</p>
-            {koreanHelpEnabled && (
+            <p className="text-sm sm:text-base text-slate-900 font-medium">
+              {feedback.goodPoint || 'You shared clear events and ideas in your story.'}
+            </p>
+            {koreanHelpEnabled && feedback.goodPointKorean && (
               <p className="text-xs text-emerald-950/80 pt-1.5 border-t border-emerald-200/70">
                 {feedback.goodPointKorean}
               </p>
@@ -176,7 +180,7 @@ export function Step3Hint({
         </div>
 
         {/* Up to 3 Feedback Cards (or clean confirmation when 0 real errors exist) */}
-        {feedback.feedbackPoints.length === 0 ? (
+        {points.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
             <h2 className="text-sm font-bold text-slate-900">No major errors found</h2>
             <p className="text-sm text-slate-700 leading-relaxed">
@@ -189,73 +193,86 @@ export function Step3Hint({
             )}
           </div>
         ) : (
-          feedback.feedbackPoints.map((pt, index) => {
-          const isWhyOpen = Boolean(openWhyIds[pt.id]);
-          return (
-            <article
-              key={pt.id}
-              className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Feedback {index + 1} — {pt.category}
-                </h3>
-                <span className="text-xs font-mono text-slate-500">{pt.summaryTag}</span>
-              </div>
+          points.map((pt, index) => {
+            const cardId = pt.id || `fb-${index + 1}`;
+            const isWhyOpen = Boolean(openWhyIds[cardId]);
+            return (
+              <article
+                key={cardId}
+                className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Feedback {index + 1} — {pt.category || 'Writing Tip'}
+                  </h3>
+                  {pt.summaryTag && (
+                    <span className="text-xs font-mono text-slate-500">{pt.summaryTag}</span>
+                  )}
+                </div>
 
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
-                <p className="text-xs font-semibold text-amber-900">Your sentence</p>
-                <p className="text-sm text-slate-900 font-medium">“{pt.yourSentence}”</p>
-              </div>
-
-              <div className="space-y-1 text-sm">
-                <p className="text-xs font-bold text-slate-700">Think about</p>
-                <p className="text-slate-800 leading-relaxed">{pt.thinkAbout}</p>
-                {koreanHelpEnabled && (
-                  <p className="text-xs text-slate-600 pt-1">{pt.koreanHelp.thinkAbout}</p>
-                )}
-              </div>
-
-              <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-1 text-sm">
-                <p className="text-xs font-bold text-blue-800">Question</p>
-                <p className="text-slate-900 font-medium leading-relaxed">{pt.question}</p>
-                {koreanHelpEnabled && (
-                  <p className="text-xs text-blue-900/80 pt-1 border-t border-blue-200/70">
-                    {pt.koreanHelp.question}
-                  </p>
-                )}
-              </div>
-
-              <div className="pt-1 space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => toggleWhyForCard(pt.id)}
-                  aria-expanded={isWhyOpen}
-                  className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-xl border flex items-center gap-1.5 transition-colors ${
-                    isWhyOpen
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Why?</span>
-                </button>
-
-                {isWhyOpen && (
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-sm">
-                    <p className="text-xs font-bold text-slate-700">Why this matters</p>
-                    <p className="text-slate-800 leading-relaxed">{pt.whyExplanation}</p>
-                    {koreanHelpEnabled && (
-                      <p className="text-xs text-slate-600 pt-1.5 border-t border-slate-200/70">
-                        {pt.koreanHelp.whyExplanation}
-                      </p>
-                    )}
+                {pt.yourSentence && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+                    <p className="text-xs font-semibold text-amber-900">Your sentence</p>
+                    <p className="text-sm text-slate-900 font-medium">“{pt.yourSentence}”</p>
                   </div>
                 )}
-              </div>
-            </article>
-          );
-        }))}
+
+                <div className="space-y-1 text-sm">
+                  <p className="text-xs font-bold text-slate-700">Think about</p>
+                  <p className="text-slate-800 leading-relaxed">
+                    {pt.thinkAbout || 'Read this sentence carefully and check the words.'}
+                  </p>
+                  {koreanHelpEnabled && pt.koreanHelp?.thinkAbout && (
+                    <p className="text-xs text-slate-600 pt-1">{pt.koreanHelp.thinkAbout}</p>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-1 text-sm">
+                  <p className="text-xs font-bold text-blue-800">Question</p>
+                  <p className="text-slate-900 font-medium leading-relaxed">
+                    {pt.question || 'How can you make this sentence clearer?'}
+                  </p>
+                  {koreanHelpEnabled && pt.koreanHelp?.question && (
+                    <p className="text-xs text-blue-900/80 pt-1 border-t border-blue-200/70">
+                      {pt.koreanHelp.question}
+                    </p>
+                  )}
+                </div>
+
+                <div className="pt-1 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleWhyForCard(cardId)}
+                    aria-expanded={isWhyOpen}
+                    className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-xl border flex items-center gap-1.5 transition-colors ${
+                      isWhyOpen
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Why?</span>
+                  </button>
+
+                  {isWhyOpen && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-sm">
+                      <p className="text-xs font-bold text-slate-700">Why this matters</p>
+                      <p className="text-slate-800 leading-relaxed">
+                        {pt.whyExplanation ||
+                          'Checking this part helps the reader understand your story clearly.'}
+                      </p>
+                      {koreanHelpEnabled && pt.koreanHelp?.whyExplanation && (
+                        <p className="text-xs text-slate-600 pt-1.5 border-t border-slate-200/70">
+                          {pt.koreanHelp.whyExplanation}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })
+        )}
 
         {/* Mandatory AI Notice */}
         <p className="text-xs text-slate-500 px-1">

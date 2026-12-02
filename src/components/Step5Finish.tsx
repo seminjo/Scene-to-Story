@@ -274,7 +274,7 @@ export function Step5Finish({
             onClick={onStartNextStory}
             className="min-h-[48px] px-5 py-3 text-sm font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl sm:ml-auto transition-colors"
           >
-            Try Next Scenario
+            Start New Writing
           </button>
         </div>
 

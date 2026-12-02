@@ -90,7 +90,7 @@ export function TopBar({
                 onClick={onStartQuick}
                 className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0"
               >
-                Start Writing
+                {screen === 'records' ? 'New Writing' : 'Start Writing'}
               </button>
             )}
           </div>
