@@ -59,6 +59,7 @@ interface StoryRecordPayload {
   whyOpened: boolean;
   koreanHelpUsed: boolean;
   checkAgainUsed: boolean;
+  usedFallback?: boolean;
 }
 
 const PHONE_REGEX = /(?:\+?\d{1,3}[-.\s]?)?(?:01[016789]|02|0[3-6][1-5]|\d{3})[-.\s]?\d{3,4}[-.\s]?\d{4}\b/;
@@ -381,6 +382,190 @@ function getGenAIClient(): { client: GoogleGenAI | null; initError?: Error } {
   }
 }
 
+function normalizeForDemoMatch(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[‘’`]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[^a-z0-9'\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isPresentationDemoDraft(draft: string): boolean {
+  const norm = normalizeForDemoMatch(draft);
+  if (!norm) return false;
+  const exactNorm =
+    'it was a rainy day i wait for the bus a girl give me an umbrella i happy because she was kind';
+  if (norm === exactNorm) return true;
+  const hasRainy = norm.includes('rainy day');
+  const hasWait = /\bi\s+wait\b/.test(norm) && norm.includes('bus');
+  const hasGive = /\bgirl\s+give\b/.test(norm) && norm.includes('umbrella');
+  const hasHappy = /\bi\s+happy\b/.test(norm) && norm.includes('kind');
+  return hasRainy && hasWait && hasGive && hasHappy;
+}
+
+function isPresentationDemoRevision(revisedDraft: string, firstDraft = ''): boolean {
+  if (firstDraft && isPresentationDemoDraft(firstDraft)) return true;
+  const norm = normalizeForDemoMatch(revisedDraft);
+  if (!norm) return false;
+  const hasRainy = norm.includes('rainy day');
+  const hasBus = /\bi\s+(?:wait|waited)\b/.test(norm) && norm.includes('bus');
+  const hasUmbrella = /\bgirl\s+(?:give|gave)\b/.test(norm) && norm.includes('umbrella');
+  const hasKind = /\bi\s+(?:was\s+)?happy\b/.test(norm) && norm.includes('kind');
+  return hasRainy && hasBus && hasUmbrella && hasKind;
+}
+
+function buildPresentationDemoFeedback(draft: string) {
+  return {
+    goodPoint: 'You showed the main event and your feeling clearly.',
+    goodPointKorean: '주요 사건과 감정을 분명하게 표현했어요.',
+    feedbackPoints: [
+      {
+        id: 'fb-1',
+        category: 'Past Tense',
+        summaryTag: 'Check past tense',
+        yourSentence: pickBestTargetSentence(draft, 'I wait for the bus.', 1),
+        thinkAbout: 'This story happened in the past. Check the verb.',
+        question: 'What is the past form of ‘wait’?',
+        whyExplanation: 'We often change verbs when we talk about past events.',
+        koreanHelp: {
+          thinkAbout: '이미 일어난 이야기이므로 동사의 과거형을 확인해 보세요.',
+          question: '‘wait’의 과거형은 무엇인가요?',
+          whyExplanation: '이미 일어난 일을 말할 때는 동사의 과거형을 쓰는 경우가 많아요.',
+        },
+      },
+      {
+        id: 'fb-2',
+        category: 'Past Tense',
+        summaryTag: 'Check past tense',
+        yourSentence: pickBestTargetSentence(draft, 'A girl give me an umbrella.', 2),
+        thinkAbout: 'This action also happened in the past. Check the verb.',
+        question: 'What is the past form of ‘give’?',
+        whyExplanation: 'The verb should show that the action already happened.',
+        koreanHelp: {
+          thinkAbout: '이 행동도 이미 일어난 일이므로 동사의 과거형을 확인해 보세요.',
+          question: '‘give’의 과거형은 무엇인가요?',
+          whyExplanation: '동사가 이미 일어난 행동임을 보여 주어야 해요.',
+        },
+      },
+      {
+        id: 'fb-3',
+        category: 'Be Verb',
+        summaryTag: 'Add a be verb',
+        yourSentence: pickBestTargetSentence(draft, 'I happy because she was kind.', 3),
+        thinkAbout: '‘Happy’ is an adjective. Check what you need before it.',
+        question: 'The story happened in the past. What be verb can you use with ‘I’?',
+        whyExplanation: 'An adjective like ‘happy’ usually needs a be verb in this sentence.',
+        koreanHelp: {
+          thinkAbout: 'happy는 형용사이기 때문에 문장에서 앞에 필요한 be동사를 생각해 보세요.',
+          question: '과거의 일일 때 ‘I’와 함께 쓰는 be동사는 무엇일까요?',
+          whyExplanation: '‘happy’ 같은 형용사는 문장에서 보통 앞에 be동사가 필요해요.',
+        },
+      },
+    ],
+    isUncertain: false,
+    usedFallback: true,
+  };
+}
+
+function buildPresentationCheckAgain(revisedDraft: string, level: 1 | 2 | 3) {
+  const norm = normalizeForDemoMatch(revisedDraft);
+  const improved: string[] = [];
+  const remainingPointIds: string[] = [];
+
+  if (/\bi\s+waited\b/.test(norm)) {
+    improved.push('You changed “wait” to the past tense.');
+  } else {
+    remainingPointIds.push('fb-1');
+  }
+
+  if (/\bgirl\s+gave\b/.test(norm)) {
+    improved.push('You changed “give” to the past tense.');
+  } else {
+    remainingPointIds.push('fb-2');
+  }
+
+  if (/\bi\s+was\s+happy\b/.test(norm)) {
+    improved.push('You added the correct be verb before “happy.”');
+  } else {
+    remainingPointIds.push('fb-3');
+  }
+
+  const nextLevel = (
+    remainingPointIds.length === 0 && improved.length > 0 && level < 3
+      ? level + 1
+      : level
+  ) as 1 | 2 | 3;
+
+  return {
+    improved,
+    remainingPointIds,
+    encouragement:
+      remainingPointIds.length === 0
+        ? 'Great work! You checked your feedback and improved all three sentences.'
+        : 'Nice changes! Check the remaining tip one more time if you want.',
+    nextLevel,
+    usedFallback: true,
+  };
+}
+
+function buildPresentationFinalReview(firstDraft: string, revisedDraft: string) {
+  const normRevised = normalizeForDemoMatch(revisedDraft);
+  const normFirst = normalizeForDemoMatch(firstDraft);
+
+  const fixedWait = /\bi\s+waited\b/.test(normRevised);
+  const fixedGive = /\bgirl\s+gave\b/.test(normRevised);
+  const fixedHappy = /\bi\s+was\s+happy\b/.test(normRevised);
+
+  const fixedByStudent: string[] = [];
+  if (fixedWait && /\bi\s+wait\b/.test(normFirst)) {
+    fixedByStudent.push('wait → waited');
+  }
+  if (fixedGive && /\bgirl\s+give\b/.test(normFirst)) {
+    fixedByStudent.push('give → gave');
+  }
+  if (fixedHappy && /\bi\s+happy\b/.test(normFirst)) {
+    fixedByStudent.push('I happy → I was happy');
+  }
+
+  const remainingDifferences: RemainingDifferencePayload[] = [];
+  let suggestedFinalVersion = revisedDraft.trim();
+
+  if (!fixedWait) {
+    suggestedFinalVersion = suggestedFinalVersion.replace(/\bI\s+wait\b/gi, 'I waited');
+    remainingDifferences.push({
+      phrase: 'I waited for the bus.',
+      explanation: 'Use the past tense form “waited” for a past story.',
+      koreanExplanation: '이미 지난 일이므로 ‘wait’의 과거형인 ‘waited’를 사용해요.',
+    });
+  }
+  if (!fixedGive) {
+    suggestedFinalVersion = suggestedFinalVersion.replace(/\bgirl\s+give\b/gi, 'girl gave');
+    remainingDifferences.push({
+      phrase: 'A girl gave me an umbrella.',
+      explanation: 'Use the past tense form “gave” because the action already happened.',
+      koreanExplanation: '이미 일어난 행동이므로 ‘give’의 과거형인 ‘gave’를 써요.',
+    });
+  }
+  if (!fixedHappy) {
+    suggestedFinalVersion = suggestedFinalVersion.replace(/\bI\s+happy\b/gi, 'I was happy');
+    remainingDifferences.push({
+      phrase: 'I was happy',
+      explanation: 'Add the past be verb “was” before the adjective “happy.”',
+      koreanExplanation: '형용사 ‘happy’ 앞에 과거형 be동사 ‘was’를 함께 써야 해요.',
+    });
+  }
+
+  return {
+    suggestedFinalVersion,
+    fixedByStudent,
+    remainingDifferences,
+    noMajorCorrectionNeeded: remainingDifferences.length === 0,
+    usedFallback: true,
+  };
+}
+
 async function createApp() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
@@ -419,6 +604,16 @@ async function createApp() {
         req.path,
         initError || new Error('MISSING_CONFIGURATION')
       );
+      if (isPresentationDemoDraft(draft)) {
+        console.warn('[CoachPic] Activating Demo Feedback Mode for presentation draft.');
+        const fallback = buildPresentationDemoFeedback(draft);
+        res.json({
+          success: true,
+          goodPoint: fallback.goodPoint,
+          feedback: fallback,
+        });
+        return;
+      }
       res.status(classified.status).json({
         success: false,
         errorType: classified.errorType,
@@ -687,6 +882,16 @@ async function createApp() {
       });
     } catch (error) {
       const classified = classifyAndLogGeminiError(req.path, error);
+      if (isPresentationDemoDraft(draft)) {
+        console.warn('[CoachPic] Gemini failed; activating Demo Feedback Mode for presentation draft.');
+        const fallback = buildPresentationDemoFeedback(draft);
+        res.json({
+          success: true,
+          goodPoint: fallback.goodPoint,
+          feedback: fallback,
+        });
+        return;
+      }
       res.status(classified.status).json({
         success: false,
         errorType: classified.errorType,
@@ -720,47 +925,36 @@ async function createApp() {
       ? feedbackPoints.slice(0, 3)
       : [];
 
-    const localCheck = () => {
-      const improved: string[] = [];
-      const remainingPointIds: string[] = [];
-
-      for (const pt of points) {
-        const ptId = String(pt.id || '');
-        const orig = (pt.yourSentence || '').trim();
-        if (orig && !revisedDraft.includes(orig)) {
-          improved.push(`You revised "${pt.summaryTag || pt.category || 'this part'}".`);
-        } else if (orig && revisedDraft.includes(orig)) {
-          if (ptId) remainingPointIds.push(ptId);
-        }
-      }
-
-      if (improved.length === 0 && revisedDraft.trim() !== firstDraft.trim()) {
-        improved.push('You updated your story in your own words.');
-      }
-
-      const nextLevel = (
-        remainingPointIds.length === 0 && improved.length > 0 && level < 3
-          ? level + 1
-          : level
-      ) as 1 | 2 | 3;
-
-      return {
-        improved,
-        remainingPointIds,
-        encouragement:
-          remainingPointIds.length === 0
-            ? 'Great work! You checked your feedback and improved your story.'
-            : 'Nice changes! Look at the remaining tip one more time if you want.',
-        nextLevel,
-      };
-    };
-
     const { client: ai, initError } = getGenAIClient();
-    if (!ai || points.length === 0) {
-      if (initError) {
-        classifyAndLogGeminiError('/api/coach/check-again', initError);
+    if (!ai) {
+      const classified = classifyAndLogGeminiError(
+        '/api/coach/check-again',
+        initError || new Error('MISSING_CONFIGURATION')
+      );
+      if (isPresentationDemoRevision(revisedDraft, firstDraft)) {
+        res.json(buildPresentationCheckAgain(revisedDraft, level));
+        return;
       }
-      res.json(localCheck());
+      res.status(classified.status).json({
+        success: false,
+        errorType: classified.errorType,
+        message: `${classified.safeSummary} ${classified.sanitizedDetail}`.trim(),
+        userMessage: 'Coach Pic could not check your revision right now. Your writing is safe.',
+      });
+      return;
+    }
+
+    if (points.length === 0) {
+      res.json({
+        improved:
+          revisedDraft.trim() !== firstDraft.trim()
+            ? ['You reviewed and updated your story in your own words.']
+            : [],
+        remainingPointIds: [],
+        encouragement: 'Your writing looks clear and careful!',
+        nextLevel: level,
+        usedFallback: false,
+      });
       return;
     }
 
@@ -842,10 +1036,21 @@ async function createApp() {
             ? 'Great job! You improved your story by yourself.'
             : 'Good changes! You can check the marked part one more time.'),
         nextLevel,
+        usedFallback: false,
       });
     } catch (error) {
-      classifyAndLogGeminiError('/api/coach/check-again', error);
-      res.json(localCheck());
+      const classified = classifyAndLogGeminiError('/api/coach/check-again', error);
+      if (isPresentationDemoRevision(revisedDraft, firstDraft)) {
+        console.warn('[CoachPic] Check Again failed; activating Demo Feedback Mode.');
+        res.json(buildPresentationCheckAgain(revisedDraft, level));
+        return;
+      }
+      res.status(classified.status).json({
+        success: false,
+        errorType: classified.errorType,
+        message: `${classified.safeSummary} ${classified.sanitizedDetail}`.trim(),
+        userMessage: 'Coach Pic could not check your revision right now. Your writing is safe.',
+      });
     }
   });
 
@@ -869,55 +1074,22 @@ async function createApp() {
     const cleanRevised = revisedDraft.trim();
     const cleanTitle = typeof topicTitle === 'string' ? topicTitle.slice(0, 120) : 'Story';
 
-    const buildLocalFinalReview = () => {
-      let suggested = cleanRevised.replace(/\s+([,.!?])/g, '$1').replace(/\bi\b/g, 'I');
-      if (suggested.length > 0) {
-        suggested = suggested.charAt(0).toUpperCase() + suggested.slice(1);
-        if (!/[.!?]$/.test(suggested)) {
-          suggested += '.';
-        }
-      }
-
-      const fixedByStudent: string[] = [];
-      if (cleanFirst && cleanFirst !== cleanRevised) {
-        const firstWords = cleanFirst.split(/\s+/);
-        const revisedWords = cleanRevised.split(/\s+/);
-        const len = Math.min(firstWords.length, revisedWords.length);
-        for (let idx = 0; idx < len && fixedByStudent.length < 4; idx++) {
-          const fw = firstWords[idx].replace(/[,.!?]/g, '');
-          const rw = revisedWords[idx].replace(/[,.!?]/g, '');
-          if (fw && rw && fw.toLowerCase() !== rw.toLowerCase()) {
-            fixedByStudent.push(`${fw} → ${rw}`);
-          }
-        }
-        if (fixedByStudent.length === 0) {
-          fixedByStudent.push('You updated your story in your own words.');
-        }
-      }
-
-      const remainingDifferences: RemainingDifferencePayload[] = [];
-      if (suggested !== cleanRevised) {
-        remainingDifferences.push({
-          phrase: suggested.slice(0, 60),
-          explanation: 'Check capital letters and punctuation at the end of sentences.',
-          koreanExplanation: '문장의 첫 글자 대문자와 마침표(.) 같은 문장 부호를 확인해 보세요.',
-        });
-      }
-
-      return {
-        suggestedFinalVersion: suggested,
-        fixedByStudent,
-        remainingDifferences,
-        usedFallback: true,
-      };
-    };
-
     const { client: ai, initError } = getGenAIClient();
     if (!ai) {
-      if (initError) {
-        classifyAndLogGeminiError('/api/coach/final-review', initError);
+      const classified = classifyAndLogGeminiError(
+        '/api/coach/final-review',
+        initError || new Error('MISSING_CONFIGURATION')
+      );
+      if (isPresentationDemoRevision(cleanRevised, cleanFirst)) {
+        res.json(buildPresentationFinalReview(cleanFirst, cleanRevised));
+        return;
       }
-      res.json(buildLocalFinalReview());
+      res.status(classified.status).json({
+        success: false,
+        errorType: classified.errorType,
+        message: `${classified.safeSummary} ${classified.sanitizedDetail}`.trim(),
+        userMessage: 'Could not load Final AI Review right now. Your writing is safe.',
+      });
       return;
     }
 
@@ -1017,11 +1189,22 @@ async function createApp() {
         suggestedFinalVersion,
         fixedByStudent,
         remainingDifferences,
+        noMajorCorrectionNeeded: remainingDifferences.length === 0,
         usedFallback: false,
       });
     } catch (error) {
-      classifyAndLogGeminiError('/api/coach/final-review', error);
-      res.json(buildLocalFinalReview());
+      const classified = classifyAndLogGeminiError('/api/coach/final-review', error);
+      if (isPresentationDemoRevision(cleanRevised, cleanFirst)) {
+        console.warn('[CoachPic] Final AI Review failed; activating Demo Feedback Mode.');
+        res.json(buildPresentationFinalReview(cleanFirst, cleanRevised));
+        return;
+      }
+      res.status(classified.status).json({
+        success: false,
+        errorType: classified.errorType,
+        message: `${classified.safeSummary} ${classified.sanitizedDetail}`.trim(),
+        userMessage: 'Could not load Final AI Review right now. Your writing is safe.',
+      });
     }
   });
 
@@ -1148,6 +1331,7 @@ async function createApp() {
       whyOpened: Boolean(body.whyOpened),
       koreanHelpUsed: Boolean(body.koreanHelpUsed),
       checkAgainUsed: Boolean(body.checkAgainUsed),
+      usedFallback: Boolean(body.usedFallback),
     };
 
     saveRecord(record);

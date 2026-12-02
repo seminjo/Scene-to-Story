@@ -1,6 +1,7 @@
 import { Check, Languages, RefreshCw } from 'lucide-react';
 import type { FinalReviewResult } from '../types/story';
 import { computeWordDiff } from '../utils/privacyCheck';
+import { DemoFallbackNotice } from './DemoFallbackNotice';
 
 interface StepFinalReviewProps {
   revisedDraft: string;
@@ -97,14 +98,18 @@ export function StepFinalReview({
           </button>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 space-y-1 text-xs sm:text-sm text-amber-950">
-          <p className="font-semibold">
-            AI can make mistakes. Use this version to compare and learn.
-          </p>
-          <p className="text-xs text-amber-900/85">
-            AI도 실수할 수 있어요. 정답을 외우기보다 내 글과 비교하며 확인해 보세요.
-          </p>
-        </div>
+        {review.usedFallback ? (
+          <DemoFallbackNotice />
+        ) : (
+          <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 space-y-1 text-xs sm:text-sm text-amber-950">
+            <p className="font-semibold">
+              AI can make mistakes. Use this version to compare and learn.
+            </p>
+            <p className="text-xs text-amber-900/85">
+              AI도 실수할 수 있어요. 정답을 외우기보다 내 글과 비교하며 확인해 보세요.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Comparison: Your Revised Version vs AI Suggested Final Version */}
@@ -131,8 +136,12 @@ export function StepFinalReview({
 
         <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <h2 className="font-bold text-blue-700">AI Suggested Final Version</h2>
-            <span className="text-slate-400">Suggested changes highlighted</span>
+            <h2 className="font-bold text-blue-700">
+              {review.usedFallback ? 'Suggested Final Version' : 'AI Suggested Final Version'}
+            </h2>
+            <span className="text-slate-400">
+              {review.usedFallback ? 'Practice comparison' : 'Suggested changes highlighted'}
+            </span>
           </div>
           <p className="text-sm sm:text-base leading-relaxed text-slate-900 whitespace-pre-wrap">
             {afterTokens.map((tok, idx) => (
@@ -148,9 +157,10 @@ export function StepFinalReview({
             ))}
           </p>
           {!hasDifferences && (
-            <p className="text-xs text-emerald-700 font-medium pt-1">
-              Your revised story already matches the AI Suggested Final Version!
-            </p>
+            <div className="text-xs text-emerald-800 font-medium pt-1 space-y-0.5">
+              <p>No major correction is needed.</p>
+              <p className="text-emerald-700/90">추가로 수정해야 할 주요 오류가 없습니다.</p>
+            </div>
           )}
         </section>
       </div>
@@ -207,9 +217,14 @@ export function StepFinalReview({
             ))}
           </ol>
         ) : (
-          <p className="text-sm text-slate-700">
-            No big differences were found. Your revised story is clear and easy to read!
-          </p>
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-slate-800">
+              No major correction is needed.
+            </p>
+            <p className="text-xs text-slate-600">
+              추가로 수정해야 할 주요 오류가 없습니다.
+            </p>
+          </div>
         )}
       </section>
 

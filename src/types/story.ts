@@ -70,6 +70,7 @@ export interface CheckAgainResult {
   remainingPointIds: string[];
   encouragement: string;
   nextLevel: SupportLevel;
+  usedFallback?: boolean;
 }
 
 export interface RemainingDifference {
@@ -82,6 +83,7 @@ export interface FinalReviewResult {
   suggestedFinalVersion: string;
   fixedByStudent: string[];
   remainingDifferences: RemainingDifference[];
+  noMajorCorrectionNeeded?: boolean;
   usedFallback?: boolean;
 }
 
@@ -113,4 +115,5 @@ export interface StoryRecord {
   whyOpened: boolean;
   koreanHelpUsed: boolean;
   checkAgainUsed: boolean;
+  usedFallback?: boolean;
 }

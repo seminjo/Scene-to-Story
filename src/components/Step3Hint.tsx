@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Info, Languages, Loader2 } from 'lucide-react';
 import type { CoachFeedback, FeedbackPoint } from '../types/story';
+import { DemoFallbackNotice } from './DemoFallbackNotice';
 
 interface Step3HintProps {
   draft: string;
@@ -165,6 +166,8 @@ export function Step3Hint({
             </button>
           </div>
 
+          {feedback.usedFallback && <DemoFallbackNotice />}
+
           {/* Good Point */}
           <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
             <h2 className="text-xs font-bold text-emerald-800">Good Point</h2>
@@ -276,11 +279,11 @@ export function Step3Hint({
 
         {/* Mandatory AI Notice */}
         <p className="text-xs text-slate-500 px-1">
-          AI can be wrong.{' '}
-          {feedback.isUncertain
-            ? 'Coach Pic is not completely sure—please check a dictionary or textbook.'
-            : 'Coach Pic says "I think..." when unsure—check a dictionary or textbook.'}
-          {feedback.usedFallback && ' (Prepared offline feedback active; your text is safe.)'}
+          {feedback.usedFallback
+            ? 'Demo Feedback Mode: prepared practice feedback is shown while AI connection is unavailable.'
+            : feedback.isUncertain
+            ? 'AI can be wrong. Coach Pic is not completely sure—please check a dictionary or textbook.'
+            : 'AI can be wrong. Coach Pic says "I think..." when unsure—check a dictionary or textbook.'}
         </p>
       </div>
     </div>

@@ -1,10 +1,13 @@
 import { Check, Info, Languages } from 'lucide-react';
 import { useState } from 'react';
 import type { CheckAgainResult, CoachFeedback } from '../types/story';
+import { DemoFallbackNotice } from './DemoFallbackNotice';
 
 interface StepCheckAgainProps {
   feedback: CoachFeedback | null;
   checkResult: CheckAgainResult | null;
+  errorMessage?: string;
+  onRetryCheckAgain?: () => void;
   koreanHelpEnabled: boolean;
   onToggleKoreanHelp: () => void;
   onOpenWhy: () => void;
@@ -13,6 +16,8 @@ interface StepCheckAgainProps {
 export function StepCheckAgain({
   feedback,
   checkResult,
+  errorMessage,
+  onRetryCheckAgain,
   koreanHelpEnabled,
   onToggleKoreanHelp,
   onOpenWhy,
@@ -20,7 +25,23 @@ export function StepCheckAgain({
   const [openWhyIds, setOpenWhyIds] = useState<Record<string, boolean>>({});
 
   if (!checkResult) {
-    return null;
+    if (!errorMessage) return null;
+    return (
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
+          <p className="text-sm text-slate-700">{errorMessage}</p>
+          {onRetryCheckAgain && (
+            <button
+              type="button"
+              onClick={onRetryCheckAgain}
+              className="min-h-[44px] px-5 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700 transition-colors"
+            >
+              Try Again
+            </button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   const remainingPoints =
@@ -59,6 +80,8 @@ export function StepCheckAgain({
             <span>{koreanHelpEnabled ? '한국어 도움 ON' : '한국어 도움 OFF'}</span>
           </button>
         </div>
+
+        {checkResult.usedFallback && <DemoFallbackNotice />}
 
         <p className="text-sm text-slate-700">{checkResult.encouragement}</p>
 

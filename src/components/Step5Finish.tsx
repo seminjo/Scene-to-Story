@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookOpen, Check, Save, Sparkles } from 'lucide-react';
 import type { FeedbackPoint, FinalReviewResult, SupportLevel, TopicScene } from '../types/story';
 import { computeWordDiff } from '../utils/privacyCheck';
+import { DemoFallbackNotice } from './DemoFallbackNotice';
 
 interface Step5FinishProps {
   topic: TopicScene;
@@ -20,6 +21,7 @@ interface Step5FinishProps {
   saveError: string;
   onSaveRecord: () => void;
   onStartNextStory: () => void;
+  usedFallback?: boolean;
 }
 
 export function Step5Finish({
@@ -39,6 +41,7 @@ export function Step5Finish({
   saveError,
   onSaveRecord,
   onStartNextStory,
+  usedFallback = false,
 }: Step5FinishProps) {
   const [showSample, setShowSample] = useState(false);
   const { beforeTokens, afterTokens } = computeWordDiff(firstDraft, finalDraft);
@@ -47,11 +50,12 @@ export function Step5Finish({
 
   const fixedByStudent = finalReview?.fixedByStudent ?? [];
   const remainingDifferences = finalReview?.remainingDifferences ?? [];
+  const isFallbackMode = usedFallback || Boolean(finalReview?.usedFallback);
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       {/* Header Summary */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>Step 6 · Finish & Reflect</span>
           <span className="font-mono tabular-nums">{topic.title}</span>
@@ -60,8 +64,10 @@ export function Step5Finish({
           Great job on your story!
         </h1>
         <p className="text-sm text-slate-600">
-          See your Before draft, My Revision, and the AI Suggested Final Version side by side.
+          See your Before draft, My Revision, and the{' '}
+          {isFallbackMode ? 'Suggested Final Version' : 'AI Suggested Final Version'} side by side.
         </p>
+        {isFallbackMode && <DemoFallbackNotice />}
       </div>
 
       {/* Three Versions: Before / My Revision / AI Suggested Final Version */}
@@ -106,7 +112,9 @@ export function Step5Finish({
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-slate-900">AI Suggested Final Version</span>
+            <span className="font-bold text-slate-900">
+              {isFallbackMode ? 'Suggested Final Version' : 'AI Suggested Final Version'}
+            </span>
             <span className="text-slate-400">For comparison</span>
           </div>
           <p className="text-sm leading-relaxed text-slate-900 whitespace-pre-wrap">
@@ -123,7 +131,9 @@ export function Step5Finish({
             ))}
           </p>
           <p className="text-[11px] text-slate-500 pt-1">
-            AI can make mistakes. Use this version to compare and learn.
+            {isFallbackMode
+              ? 'Demo Feedback Mode: prepared practice comparison.'
+              : 'AI can make mistakes. Use this version to compare and learn.'}
           </p>
         </div>
       </div>
@@ -138,7 +148,9 @@ export function Step5Finish({
 
           {feedbackPoints.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-xs font-bold text-slate-600">Original AI Feedback</p>
+              <p className="text-xs font-bold text-slate-600">
+                {isFallbackMode ? 'Demo Feedback Points' : 'Original AI Feedback'}
+              </p>
               <ul className="space-y-1.5 text-sm text-slate-800">
                 {feedbackPoints.map((pt) => (
                   <li

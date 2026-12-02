@@ -173,6 +173,7 @@ export default function App() {
   const [isCheckingAgain, setIsCheckingAgain] = useState(false);
   const [checkAgainUsed, setCheckAgainUsed] = useState(false);
   const [checkAgainResult, setCheckAgainResult] = useState<CheckAgainResult | null>(null);
+  const [checkAgainError, setCheckAgainError] = useState<string>('');
   const [finalReview, setFinalReview] = useState<FinalReviewResult | null>(null);
   const [isLoadingFinalReview, setIsLoadingFinalReview] = useState(false);
   const [maxReachedStep, setMaxReachedStep] = useState<number>(1);
@@ -234,6 +235,7 @@ export default function App() {
     setIsCheckingAgain(false);
     setCheckAgainUsed(false);
     setCheckAgainResult(null);
+    setCheckAgainError('');
     setFinalReview(null);
     setIsLoadingFinalReview(false);
     setIsSavingRecord(false);
@@ -358,6 +360,7 @@ export default function App() {
 
     setIsCheckingAgain(true);
     setCheckAgainUsed(true);
+    setCheckAgainError('');
     try {
       const res = await fetch('/api/coach/check-again', {
         method: 'POST',
@@ -369,28 +372,27 @@ export default function App() {
           currentLevel: activeStoryLevel,
         }),
       });
-      if (!res.ok) {
-        throw new Error('Check again failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        console.error('[CoachPic Debug][check-again]', {
+          status: res.status,
+          errorType: data?.errorType || 'UNKNOWN',
+          message: data?.message || 'Check again failed',
+        });
+        setCheckAgainResult(null);
+        setCheckAgainError(
+          typeof data?.userMessage === 'string' && data.userMessage
+            ? data.userMessage
+            : 'Coach Pic could not check your revision right now. Your writing is safe.'
+        );
+        return;
       }
-      const result: CheckAgainResult = await res.json();
-      setCheckAgainResult(result);
-    } catch {
-      const changed = revisedDraft.trim() !== firstDraft.trim();
-      const remainingIds =
-        feedback?.feedbackPoints
-          .filter((pt) => pt.yourSentence && revisedDraft.includes(pt.yourSentence))
-          .map((pt) => pt.id) ?? [];
-      setCheckAgainResult({
-        improved: changed ? ['You updated your story in your own words.'] : [],
-        remainingPointIds: remainingIds,
-        encouragement: changed
-          ? 'Nice changes! Look below to see what you improved.'
-          : 'Your writing is safe. You can edit the marked part if you want.',
-        nextLevel:
-          remainingIds.length === 0 && changed && activeStoryLevel < 3
-            ? ((activeStoryLevel + 1) as SupportLevel)
-            : activeStoryLevel,
-      });
+      setCheckAgainResult(data as CheckAgainResult);
+      setCheckAgainError('');
+    } catch (err) {
+      console.error('[CoachPic Debug][check-again]', err);
+      setCheckAgainResult(null);
+      setCheckAgainError('Coach Pic could not check your revision right now. Your writing is safe.');
     } finally {
       setIsCheckingAgain(false);
       setScreen('checkAgain');
@@ -406,6 +408,7 @@ export default function App() {
     setScreen('finalReview');
     setMaxReachedStep((prev) => Math.max(prev, 5));
     setIsLoadingFinalReview(true);
+    setFinalReview(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     try {
@@ -419,19 +422,20 @@ export default function App() {
           feedbackPoints: feedback?.feedbackPoints ?? [],
         }),
       });
-      if (!res.ok) {
-        throw new Error('Final AI Review request failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        console.error('[CoachPic Debug][final-review]', {
+          status: res.status,
+          errorType: data?.errorType || 'UNKNOWN',
+          message: data?.message || 'Final AI Review request failed',
+        });
+        setFinalReview(null);
+        return;
       }
-      const data: FinalReviewResult = await res.json();
-      setFinalReview(data);
-    } catch {
-      const changed = revisedDraft.trim() !== firstDraft.trim();
-      setFinalReview({
-        suggestedFinalVersion: revisedDraft.trim(),
-        fixedByStudent: changed ? ['You updated your story in your own words.'] : [],
-        remainingDifferences: [],
-        usedFallback: true,
-      });
+      setFinalReview(data as FinalReviewResult);
+    } catch (err) {
+      console.error('[CoachPic Debug][final-review]', err);
+      setFinalReview(null);
     } finally {
       setIsLoadingFinalReview(false);
     }
@@ -457,7 +461,12 @@ export default function App() {
 
     setIsSavingRecord(true);
     const points = feedback?.feedbackPoints ?? [];
-    const aiHelpSummary = `Support Level ${activeStoryLevel} · ${points.length} feedback point(s) · Why? ${
+    const usedFallback = Boolean(
+      feedback?.usedFallback || checkAgainResult?.usedFallback || finalReview?.usedFallback
+    );
+    const aiHelpSummary = `${
+      usedFallback ? 'Demo Feedback Mode · ' : ''
+    }Support Level ${activeStoryLevel} · ${points.length} feedback point(s) · Why? ${
       whyOpened ? 'Yes' : 'No'
     } · Korean Help ${koreanHelpEnabled ? 'ON' : 'OFF'} · Check Again ${
       checkAgainUsed ? 'Yes' : 'No'
@@ -489,6 +498,7 @@ export default function App() {
       whyOpened,
       koreanHelpUsed: koreanHelpEnabled,
       checkAgainUsed,
+      usedFallback,
     };
 
     try {
@@ -663,6 +673,8 @@ export default function App() {
             key={`checkAgain-${writingSessionKey}`}
             feedback={feedback}
             checkResult={checkAgainResult}
+            errorMessage={checkAgainError}
+            onRetryCheckAgain={handleCheckAgain}
             koreanHelpEnabled={koreanHelpEnabled}
             onToggleKoreanHelp={() => setKoreanHelpEnabled((prev) => !prev)}
             onOpenWhy={() => setWhyOpened(true)}
@@ -702,6 +714,9 @@ export default function App() {
             saveError={saveError}
             onSaveRecord={handleSaveRecord}
             onStartNextStory={handleStartNextStory}
+            usedFallback={Boolean(
+              feedback?.usedFallback || checkAgainResult?.usedFallback || finalReview?.usedFallback
+            )}
           />
         )}
 

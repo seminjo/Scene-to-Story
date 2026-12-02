@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { CoachFeedback } from '../types/story';
 import { checkPrivacy, countSentences, countWords } from '../utils/privacyCheck';
+import { DemoFallbackNotice } from './DemoFallbackNotice';
 
 interface Step4RewriteProps {
   firstDraft: string;
@@ -63,6 +64,8 @@ export function Step4Rewrite({
               <span>{koreanHelpEnabled ? '한국어 도움 ON' : '한국어 도움 OFF'}</span>
             </button>
           </div>
+
+          {feedback.usedFallback && <DemoFallbackNotice />}
 
           <ul className="space-y-2 text-sm">
             {feedback.feedbackPoints.map((pt, idx) => (

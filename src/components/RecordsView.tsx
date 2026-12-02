@@ -89,6 +89,12 @@ export function RecordsView({
                       <span>
                         {feedbackCount} {feedbackCount === 1 ? 'feedback point' : 'feedback points'}
                       </span>
+                      {rec.usedFallback && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-amber-700 font-semibold">Demo Feedback Mode</span>
+                        </>
+                      )}
                     </div>
                   </div>
                   {isOpen ? (
@@ -116,7 +122,7 @@ export function RecordsView({
                       {rec.aiSuggestedFinalVersion && (
                         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                           <p className="text-xs font-bold text-slate-800">
-                            AI Suggested Final Version
+                            {rec.usedFallback ? 'Suggested Final Version' : 'AI Suggested Final Version'}
                           </p>
                           <p className="text-sm text-slate-900 leading-relaxed whitespace-pre-wrap">
                             {rec.aiSuggestedFinalVersion}
@@ -127,7 +133,9 @@ export function RecordsView({
 
                     {Array.isArray(rec.feedbackPoints) && rec.feedbackPoints.length > 0 && (
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-                        <p className="font-bold text-slate-700">AI Feedback Points</p>
+                        <p className="font-bold text-slate-700">
+                          {rec.usedFallback ? 'Demo Feedback Points (Practice)' : 'AI Feedback Points'}
+                        </p>
                         <ul className="space-y-1 text-slate-600">
                           {rec.feedbackPoints.map((pt, i) => (
                             <li key={i}>
