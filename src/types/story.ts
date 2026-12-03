@@ -57,12 +57,15 @@ export interface FeedbackPoint {
   };
 }
 
+export type FeedbackSource = 'gemini' | 'demo-fallback';
+
 export interface CoachFeedback {
   goodPoint: string;
   goodPointKorean: string;
   feedbackPoints: FeedbackPoint[];
   isUncertain?: boolean;
   usedFallback?: boolean;
+  feedbackSource?: FeedbackSource;
 }
 
 export interface CheckAgainResult {
@@ -71,6 +74,7 @@ export interface CheckAgainResult {
   encouragement: string;
   nextLevel: SupportLevel;
   usedFallback?: boolean;
+  feedbackSource?: FeedbackSource;
 }
 
 export interface RemainingDifference {
@@ -85,6 +89,7 @@ export interface FinalReviewResult {
   remainingDifferences: RemainingDifference[];
   noMajorCorrectionNeeded?: boolean;
   usedFallback?: boolean;
+  feedbackSource?: FeedbackSource;
 }
 
 export interface SavedFeedbackPointSummary {
@@ -116,4 +121,5 @@ export interface StoryRecord {
   koreanHelpUsed: boolean;
   checkAgainUsed: boolean;
   usedFallback?: boolean;
+  feedbackSource?: FeedbackSource;
 }

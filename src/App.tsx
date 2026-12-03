@@ -135,6 +135,7 @@ function normalizeClientFeedback(raw: unknown): CoachFeedback | null {
     };
   });
 
+  const isFallback = Boolean(obj.usedFallback || obj.feedbackSource === 'demo-fallback');
   return {
     goodPoint:
       typeof obj.goodPoint === 'string' && obj.goodPoint.trim()
@@ -144,7 +145,8 @@ function normalizeClientFeedback(raw: unknown): CoachFeedback | null {
       typeof obj.goodPointKorean === 'string' ? obj.goodPointKorean.trim() : '',
     feedbackPoints: points,
     isUncertain: Boolean(obj.isUncertain),
-    usedFallback: Boolean(obj.usedFallback),
+    usedFallback: isFallback,
+    feedbackSource: isFallback ? 'demo-fallback' : obj.feedbackSource === 'gemini' ? 'gemini' : undefined,
   };
 }
 
@@ -321,7 +323,12 @@ export default function App() {
         return;
       }
 
-      const normalized = normalizeClientFeedback(data?.feedback ?? data);
+      const rawFeedback = data?.feedback ?? data;
+      const normalized = normalizeClientFeedback(
+        rawFeedback && typeof rawFeedback === 'object'
+          ? { feedbackSource: data?.feedbackSource, ...rawFeedback }
+          : rawFeedback
+      );
       if (!normalized) {
         console.error('[CoachPic Debug] Invalid response payload:', data);
         setFeedback(null);
@@ -387,7 +394,12 @@ export default function App() {
         );
         return;
       }
-      setCheckAgainResult(data as CheckAgainResult);
+      const isFallback = Boolean(data?.usedFallback || data?.feedbackSource === 'demo-fallback');
+      setCheckAgainResult({
+        ...(data as CheckAgainResult),
+        usedFallback: isFallback,
+        feedbackSource: isFallback ? 'demo-fallback' : data?.feedbackSource,
+      });
       setCheckAgainError('');
     } catch (err) {
       console.error('[CoachPic Debug][check-again]', err);
@@ -432,7 +444,12 @@ export default function App() {
         setFinalReview(null);
         return;
       }
-      setFinalReview(data as FinalReviewResult);
+      const isFallback = Boolean(data?.usedFallback || data?.feedbackSource === 'demo-fallback');
+      setFinalReview({
+        ...(data as FinalReviewResult),
+        usedFallback: isFallback,
+        feedbackSource: isFallback ? 'demo-fallback' : data?.feedbackSource,
+      });
     } catch (err) {
       console.error('[CoachPic Debug][final-review]', err);
       setFinalReview(null);
@@ -499,6 +516,7 @@ export default function App() {
       koreanHelpUsed: koreanHelpEnabled,
       checkAgainUsed,
       usedFallback,
+      feedbackSource: usedFallback ? 'demo-fallback' : 'gemini',
     };
 
     try {
